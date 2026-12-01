@@ -1,13 +1,13 @@
 import { chatPhoto } from "../lib/photo";
 import { useEffect, useRef, useState } from "react";
-import { formatRelativeTime, safePhoto } from "../lib/game";
+import { formatRelativeTime, safePhoto, teamName } from "../lib/game";
 import { getData, go, rememberedName, sendChat, useData, useUi } from "../lib/store";
 import { Avatar } from "./FutCard";
 
 const EMOJIS = ["⚽", "🔥", "🥅", "🧤", "🏆", "🍻", "🟨", "🟥", "👏", "😂", "🥩", "💪"];
 // Colores de nombre como en los grupos de WhatsApp (modo oscuro).
 // El color del nombre dice de qué equipo es: azul, rojo o turquesa (hinchada).
-const teamColor = (team: number | null | undefined) => (team === 0 ? "#6fa8ff" : team === 1 ? "#ff7a86" : "#37c9a6");
+const teamColor = (team: number | null | undefined) => (team === 0 ? "#6fa8ff" : team === 1 ? "#ff7a86" : team === 3 ? "#b79bff" : "#37c9a6");
 const hhmm = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 
 export function ChatScreen() {
@@ -19,7 +19,7 @@ export function ChatScreen() {
   useEffect(() => {
     if (!active) return;
     const d = getData();
-    const mine = [...d.S.flat(), ...d.subs.flat()].find(p => p.o === d.me && p.n)?.n;
+    const mine = d.S.flat().find(p => p.o === d.me && p.n)?.n;
     if (!name) { const n = rememberedName() || mine || ""; setName(n); setEditingName(!n); }
     requestAnimationFrame(() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -45,11 +45,11 @@ export function ChatScreen() {
       {!data.chat.length && <div className="chat-empty"><b>Tribuna vacía</b>Todavía no hay comentarios. Tirá el primero.</div>}
       {data.chat.map((m, k) => {
         const mine = !!data.me && m.owner === data.me, first = k === 0 || data.chat[k - 1].author !== m.author, img = safePhoto(m.image);
-        return <div key={m.id} className={`chat-item ${m.team === 0 ? "t0" : m.team === 1 ? "t1" : "t2"}${mine ? " mine" : ""}${first ? " first" : ""}`}>
+        return <div key={m.id} className={`chat-item ${m.team === 0 ? "t0" : m.team === 1 ? "t1" : m.team === 3 ? "t3" : "t2"}${mine ? " mine" : ""}${first ? " first" : ""}`}>
           {!mine && (first ? <Avatar className="chat-item-av" name={m.author} photo={m.photo} /> : <span className="chat-item-av ghost" />)}
           <div className="chat-item-body">
             {first && <svg className="wa-tail" viewBox="0 0 8 13" aria-hidden="true"><path d={mine ? "M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z" : "M1.533 3.568 8 12.193V1H2.812C1.042 1 .474 2.156 1.533 3.568z"} /></svg>}
-            {first && !mine && <span className="chat-item-user" style={{ color: teamColor(m.team) }}>{m.author}<em>{m.team === 0 ? " · Equipo 1" : m.team === 1 ? " · Equipo 2" : ""}</em></span>}
+            {first && !mine && <span className="chat-item-user" style={{ color: teamColor(m.team) }}>{m.author}<em>{m.team === 0 || m.team === 1 || m.team === 3 ? ` · ${teamName(m.team)}` : ""}</em></span>}
             {img && <a className="chat-img" href={img} target="_blank" rel="noopener"><img src={img} alt={`Foto de ${m.author}`} loading="lazy" /></a>}
             <span className="chat-item-line">{!(img && m.text === "📷 Foto") && <span className="chat-item-text">{m.text}</span>}<time className="chat-item-time" title={formatRelativeTime(m.time)}>{hhmm(m.time)}{mine && <span className="wa-ticks" aria-label="Enviado">✓✓</span>}</time></span>
           </div>
