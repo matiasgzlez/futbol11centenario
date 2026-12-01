@@ -26,7 +26,7 @@ export function Home() {
         <div className="home-staff">
           <StaffCard kind="ref" label="Árbitro confirmado" name="Mateo Pitana" photo="/assets/arbitro.jpg" pos="ÁRB" />
           <StaffCard kind="coach" label="Organizador" name="Chiqui Mafia" photo="/assets/organizador.jpg" pos="ORG" />
-          <StaffCard kind="coach" label="Fotógrafo confirmado" name="El Fotógrafo" photo="/assets/fotografo.jpg" pos="FOT" />
+          <StaffCard kind="coach" label="Fotógrafo confirmado" name="Sando" photo="/assets/fotografo.jpg" pos="FOT" />
         </div>
       </div>
       <div className="home-fan" role="group" aria-label="Los mejor puntuados">
