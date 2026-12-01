@@ -1,6 +1,6 @@
 import { squarePhoto } from "../lib/photo";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cardInfo, getSlot, isMine, PN, safePhoto, COACH, REF, TEAMS, teamDot, teamName, teamNo } from "../lib/game";
+import { cardInfo, getSlot, isMine, PN, safePhoto, COACH, REF, SUBS, subPos, TEAMS, teamDot, teamName, teamNo } from "../lib/game";
 import { getUi, go, notifyUser, savePlayer, setUi, takePlayerOrigin, useData, useUi } from "../lib/store";
 import { CardView } from "./FutCard";
 
@@ -72,7 +72,7 @@ export function PlayerDialog() {
   const editing = mode === "edit" && mine;
   const info = cardInfo(data, data.bets, t, i, (editing ? name.trim() : p.n) || "x");
   const fixed = t === REF || i === COACH;
-  const role = t === REF ? "Árbitro" : i === COACH ? "Director técnico" : PN[i];
+  const role = t === REF ? "Árbitro" : i === COACH ? "Director técnico" : i >= 11 ? "Suplente" : PN[i];
   const shown = safePhoto(editing ? photo : p.f);
   const shownName = (editing ? name.trim() : p.n) || "Tu nombre";
 
@@ -93,7 +93,10 @@ export function PlayerDialog() {
       setUi({ player: null }); notifyUser("Jugador guardado para todos.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const options = TEAMS.map(k => ({ label: teamName(k), items: PN.map((n, j) => ({ v: `${k}_${j}`, text: `Eq ${teamNo(k)} · ${n}${data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}`, dis: !isMine(data, data.me, k, j) })) }));
+  const options = TEAMS.flatMap(k => [
+    { label: `${teamName(k)} - Titulares`, items: PN.map((n, j) => ({ v: `${k}_${j}`, text: `Eq ${teamNo(k)} · ${n}${data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}`, dis: !isMine(data, data.me, k, j) })) },
+    { label: `${teamName(k)} - Suplentes`, items: Array.from({ length: SUBS }, (_, s) => ({ v: `${k}_${subPos(s)}`, text: `Eq ${teamNo(k)} · Suplente ${s + 1}${data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}`, dis: !isMine(data, data.me, k, subPos(s)) })) },
+  ]);
   const rows: [string, string, number][] = [["GOL", "Goleador", info.b.goals], ["MVP", "Figura", info.b.mvp], ["DEF", "Muralla", info.b.defender], ["ATJ", "Arquero", info.b.keeper], ["ASI", "Asistencia", info.b.assist], ["TAR", "Amarilla", info.b.cards], ["ASD", "Paga el asado", info.b.bloopers]];
   const max = Math.max(1, ...rows.map(r => r[2]));
   const betRows = innerHeight < 800 ? 2 : 3;

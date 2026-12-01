@@ -17,7 +17,7 @@ const champText = (r: { s0: number; s1: number; m2: Score; m3: Score }) => { con
 
 function claimedName() {
   const d = getData();
-  for (const t of TEAMS) for (const p of d.S[t]) if (p.o === d.me && p.n) return p.n;
+  for (const t of TEAMS) for (const p of [...d.S[t], ...d.subs[t]]) if (p.o === d.me && p.n) return p.n;
   return "";
 }
 /** Pasa la boleta guardada al borrador (IDs de jugador → claves de la lista actual). */
