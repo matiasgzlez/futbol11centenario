@@ -34,8 +34,9 @@ async function main(){
   await fixture(2,0,'Pablo');
   const rpcRequests=[];
   const imageBuffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8iQAAAAASUVORK5CYII=','base64');
-  async function context(token,viewport={width:1440,height:1080}){
+  async function context(token,viewport={width:1440,height:1080},storage=null){
     const context=await browser.newContext({viewport});
+    if(storage)await context.addInitScript(items=>{if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');for(const [k,v] of Object.entries(items))localStorage.setItem(k,v)}},storage);
     await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
     await context.addInitScript(token=>{if(!localStorage.getItem('f11tok'))localStorage.setItem('f11tok',token)},token);
     await context.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({status:200,contentType:'text/javascript',body:sdk}));
@@ -237,6 +238,23 @@ async function main(){
       assert.equal(await page.locator('#dlg-bets').evaluate(e=>e.scrollWidth>e.clientWidth),false,'Prode fits the dialog');
       await page.locator('#bets-cls').click();
     }
+    // Rescate: un celular con su boleta vieja (anterior al borrado del 1/12) la recupera una sola vez.
+    const tokenC=crypto.randomUUID(),scorer=(await backend.db.query("select player_id from players where name='Juan'")).rows[0].player_id;
+    const oldBet={id:crypto.randomUUID(),user:'Rescatado',s0:3,s1:1,amount:1000,time:'2026-11-30T20:00:00Z',owner:hash(tokenC),
+      sel:{scorer:{ids:[scorer],names:['Juan']},mvp:{ids:[],names:['Nacho']},keeper:{ids:[],names:['Nadie existe']}}};
+    const stranger={...oldBet,id:crypto.randomUUID(),user:'Ajeno',owner:hash(tokenA)};
+    await backend.db.exec('delete from bets');
+    const rescued=await context(tokenC,{width:1440,height:1080},{f11_bets:JSON.stringify([oldBet,stranger])});
+    await rescued.page.waitForFunction(()=>document.querySelector('#toast')?.textContent.includes('Recuperamos'));
+    const saved=(await backend.db.query('select user_name,team_pick,amount,owner from bets')).rows;
+    assert.equal(saved.length,1,'Only the own bet is rescued');assert.equal(saved[0].owner,hash(tokenC));assert.equal(saved[0].user_name,'Rescatado');assert.equal(saved[0].amount,1000);
+    const pred=JSON.parse(saved[0].team_pick);
+    assert.deepEqual([pred.s0,pred.s1,pred.m2,pred.m3],[3,1,[0,0],[0,0]],'Match 1 kept, matches 2 and 3 to complete');
+    assert.deepEqual(pred.names.scorer,['Juan']);assert.deepEqual(pred.names.mvp,['Nacho']);assert.deepEqual(pred.names.keeper,[],'Missing players are skipped');
+    await backend.db.exec('delete from bets');await rescued.page.reload();await rescued.page.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Al día');
+    await new Promise(resolve=>setTimeout(resolve,500));
+    assert.equal((await backend.db.query('select count(*)::int as n from bets')).rows[0].n,0,'The rescue runs only once');
+    await rescued.context.close();
     assert.deepEqual(errors,[],'No browser exceptions');
     console.log('Browser: two independent accesses, persistence, photos, errors, bet wizard (max 3 per award), IDs, broadcast, chat and responsive layout passed.');
     console.log('Screenshots: .test-output/desktop-home.png, desktop.png, mobile.png, mobile-prode.png');

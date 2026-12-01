@@ -26,6 +26,19 @@ const emptyTeams = (size: number): Player[][] => [0, 1, 2, 3].map(t => (t === RE
 export interface Status { label: string; bad: boolean; detail: string }
 export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; me: string; status: Status; ready: Record<Table, boolean> }
 
+// ---------- Rescate de boletas ----------
+// El 1/12 se borraron las boletas de la base al pasar al triangular. Cada celular guarda una copia
+// local que se pisa en la primera sincronización: antes de eso se aparta, para devolverle a cada
+// uno su propia boleta (solo las anteriores al corte; corre una sola vez por celular).
+const K_RESCUE = "f11_bets_rescate", K_RESCUED = "f11_bets_rescatada";
+const RESCUE_CUTOFF = Date.parse("2026-12-01T16:37:00Z");
+try {
+  if (!localStorage.getItem(K_RESCUE)) {
+    const raw = localStorage.getItem(K_BETS);
+    if (raw && raw !== "[]") localStorage.setItem(K_RESCUE, raw);
+  }
+} catch { /* sin almacenamiento */ }
+
 const cachedChat = readCache<ChatMsg[]>(K_CHAT, []);
 const cachedCoach = readCache<unknown[]>(K_COACH, []);
 const initial: Squads = {
@@ -296,13 +309,39 @@ export async function adminSavePlayer(t: number, i: number, target: [number, num
   replacePlayers(rows); broadcast("player_extra", { team: t2, pos: i2 });
 }
 
+/** Vuelve a cargar la boleta propia que quedó en este celular, si en la base no hay ninguna suya. */
+export async function rescueBet(): Promise<boolean> {
+  try { if (localStorage.getItem(K_RESCUED)) return false; } catch { return false; }
+  const done = () => { try { localStorage.setItem(K_RESCUED, new Date().toISOString()); } catch { /* */ } };
+  if (!data.me || !data.ready.bets || !data.ready.players) return false;
+  if (data.bets.some(b => b.owner === data.me)) { done(); return false; }
+  const snap = readCache<unknown>(K_RESCUE, []);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const old = (Array.isArray(snap) ? snap : []).find((b: any) => b && b.owner === data.me && Date.parse(b.time) < RESCUE_CUTOFF) as Bet | undefined;
+  if (!old) { done(); return false; }
+  const players = allPlayers(data);
+  const sel: Partial<Record<StatId, string[]>> = {};
+  for (const [cat, v] of Object.entries(old.sel || {}) as [StatId, { ids?: string[]; names?: string[] }][]) {
+    const byId = (v.ids || []).map(id => players.find(p => p.id === id)?.key);
+    const byName = (v.names || []).map(n => players.find(p => p.n.toLowerCase() === String(n).trim().toLowerCase())?.key);
+    const keys = [...new Set([...byId, ...byName].filter(Boolean) as string[])].slice(0, 3);
+    if (keys.length) sel[cat] = keys;
+  }
+  const g = (v: unknown) => Math.max(0, Math.min(15, Number(v) || 0));
+  const user = String(old.user || "").trim().slice(0, 20) || rememberedName() || "Boleta recuperada";
+  await saveBet({ user, s0: g(old.s0), s1: g(old.s1), m2: [0, 0], m3: [0, 0], chips: [100, 250, 500, 1000].includes(old.amount) ? old.amount : 500, sel });
+  done();
+  notifyUser("Recuperamos tu boleta. Entrá a Apuestas y completá el 2° y el 3° partido.");
+  return true;
+}
+
 // ---------- Arranque ----------
 export function boot() {
   addEventListener("visibilitychange", () => { if (!document.hidden) void sync(); });
   addEventListener("online", () => void sync());
   addEventListener("offline", () => connectionStatus("Sin conexión", true));
   setInterval(() => { if (!document.hidden) void sync(); }, 20000);
-  identityReady.then(() => { startRealtime(); void sync(); }).catch((error: Error) => connectionStatus("Acceso no disponible", true, error.message));
+  identityReady.then(async () => { startRealtime(); await sync(); await rescueBet().catch(() => { /* se reintenta en la próxima visita */ }); }).catch((error: Error) => connectionStatus("Acceso no disponible", true, error.message));
   // Ganchos para las pruebas automáticas (igual que en la versión anterior).
   Object.assign(window, { sync, handleLiveNotice });
 }
