@@ -7,6 +7,8 @@ import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers,
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
 const K = "f11c", K_SUBS = "f11_subs", K_REF = "f11_ref", K_COACH = "f11_coach", K_CHAT = "f11_chat", K_BETS = "f11_bets";
+/** Comentarios que se cargan en la tribuna (los más recientes). */
+const CHAT_LIMIT = 500;
 type Table = "players" | "chat_messages" | "bets";
 
 function readCache<T>(key: string, fallback: T): T {
@@ -126,7 +128,7 @@ export async function sync(): Promise<void> {
     const revision = stateRevision;
     const requests = await Promise.allSettled([
       client.from("players").select("*"),
-      client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(50),
+      client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
       client.from("bets").select("*").order("created_at", { ascending: false }),
     ]);
     const tables: Table[] = ["players", "chat_messages", "bets"];
@@ -210,7 +212,7 @@ export async function sendChat(author: string, text: string, image?: string) {
   if (!rows?.length) throw new Error("No se confirmó el envío. Volvé a intentar.");
   stateRevision++;
   const saved = mapChat(rows[0]);
-  setChat([...data.chat.filter(m => m.id !== saved.id), saved].slice(-50));
+  setChat([...data.chat.filter(m => m.id !== saved.id), saved].slice(-CHAT_LIMIT));
   rememberName(author); broadcast("chat_msg", { id: msg.id });
 }
 /** Boleta en armado: resultado, hasta 3 jugadores por premio (claves de jugador) y fichas. */
