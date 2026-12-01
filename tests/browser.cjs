@@ -187,6 +187,7 @@ async function main(){
     await page.locator('#btn-bets').click();assert.equal(await page.locator('#ticket-scorer').textContent(),'Ivo actualizado');await page.locator('#bets-cls').click();
     assert.equal((await backend.db.query('select name from players where team=0 and pos=9')).rows[0].name,'');
     await refresh(other);await toTeam(other,3);assert.equal(await other.locator('#pitch [data-slot="3_10"] .fut-name').textContent(),'Ivo actualizado');
+    assert.equal(await other.locator('#bench-t3 .b-slot').count(),7,'Team 3 has a bench of 7');
     // Una lectura vieja que termina después del guardado no pisa la confirmación nueva.
     let release,captured;
     const snapshotCaptured=new Promise(resolve=>captured=resolve);

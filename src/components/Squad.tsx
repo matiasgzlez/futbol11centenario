@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatRelativeTime, MATCH_MIN, PN, POS, teamAvg, teamName, teamNo, V, COACH, type ChatMsg } from "../lib/game";
+import { formatRelativeTime, MATCH_MIN, PN, POS, subIndex, subPos, teamAvg, teamName, teamNo, V, COACH, type ChatMsg } from "../lib/game";
 import { go, openPlayer, useData, useUi } from "../lib/store";
 import { Avatar, FutCard } from "./FutCard";
 
@@ -38,6 +38,12 @@ export function Squad() {
       </div>
       <Plates t={t} deal={deal} />
     </div>
+    <div className="bench-strip" id="bench-section" role="group" aria-label="Suplentes">
+      <span className="strip-lbl">Suplentes</span>
+      <div className="bench-slots" id={`bench-t${t}`}>
+        {(data.subs[t] || []).map((_, k) => <BenchSlot key={k} t={t} i={subPos(k)} opened={open === subPos(k)} />)}
+      </div>
+    </div>
     <aside className="team-panel" aria-label={teamName(t)}>
       <div className="team-id"><span className={`team-crest t${t}`} aria-hidden="true"><svg viewBox="0 0 40 46"><path d="M20 1 38 7v16c0 11-8 18-18 22C10 41 2 34 2 23V7Z" /></svg><b>{teamNo(t)}</b></span>
         <h2 id="team-name">{teamName(t)}</h2></div>
@@ -55,6 +61,16 @@ export function Squad() {
   </section>;
 }
 const styleOf = (css: string) => Object.fromEntries(css.split(";").filter(Boolean).map(r => { const [k, ...v] = r.split(":"); return [k.trim().replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v.join(":").trim()]; }));
+
+function BenchSlot({ t, i, opened }: { t: number; i: number; opened: boolean }) {
+  const data = useData();
+  const p = data.subs[t]?.[subIndex(i)] || {};
+  return <button type="button" className={`b-slot${opened ? " opened" : ""}`} data-slot={`${t}_${i}`}
+    aria-label={`${teamName(t)}, suplente ${subIndex(i) + 1}: ${p.n || "lugar libre"}`}
+    onClick={e => pick(t, i, e.currentTarget)}>
+    <FutCard t={t} i={i} compact /><div className={`b-slot-nm${p.n ? "" : " e"}`}>{p.n || `Sup ${subIndex(i) + 1}`}</div>
+  </button>;
+}
 
 function CoachSlot({ t, opened }: { t: number; opened: boolean }) {
   const data = useData();

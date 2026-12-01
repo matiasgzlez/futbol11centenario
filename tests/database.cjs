@@ -26,23 +26,28 @@ async function runDatabaseTests(){
     await player(0,16,'El Profe');
     assert.equal((await db.query('select name from players where team=0 and pos=16')).rows[0].name,'El Profe','Coach slot exists');
     await assert.rejects(()=>player(0,16,'El Profe',{target_team:0,target_pos:5}),/técnico/);
-    // Triangular: el Equipo 3 (team=3) tiene 11 lugares y DT; ya no hay suplentes.
-    await assert.rejects(()=>player(0,11,'Suplente'),/No existe/);
+    // Triangular con suplentes: el Equipo 3 (team=3) tiene 11 titulares, 7 suplentes y DT.
     await player(3,9,'Nueve del 3',{captain:true});
     await player(3,9,'Nueve del 3',{target_team:0,target_pos:10});
     assert.equal((await db.query('select name from players where team=0 and pos=10')).rows[0].name,'Nueve del 3','Moves from team 3 to team 1');
     await player(3,16,'DT del 3');
-    // La migración desde el banco de 7: libera suplentes, crea el Equipo 3 y borra boletas, sin tocar titulares.
-    const fs=require('node:fs'),path=require('node:path'),tres=fs.readFileSync(path.join(__dirname,'..','supabase_tres_equipos.sql'),'utf8');
-    await db.exec(`alter table players drop constraint players_pos_check; alter table players drop constraint players_team_check;
-      delete from players where team=3; insert into players(team,pos,name) values(0,11,'Banco'),(1,18,'Banco 7');
-      insert into bets(id,user_name,team_pick,amount,owner) values(gen_random_uuid(),'Vieja','{"s0":1,"s1":0}',500,'x');`);
-    await db.exec(tres);await db.exec(tres);
+    await player(3,18,'Séptimo del 3');
+    await player(3,18,'Séptimo del 3',{target_team:3,target_pos:0});
+    assert.equal((await db.query('select name from players where team=3 and pos=0')).rows[0].name,'Séptimo del 3','Sub 7 of team 3 moves to the pitch');
+    // Restauración desde la base sin suplentes: vuelve el banco y se reponen los borrados sin pisar a nadie.
+    const fs=require('node:fs'),path=require('node:path'),restore=fs.readFileSync(path.join(__dirname,'..','supabase_suplentes_3_equipos.sql'),'utf8');
+    await db.exec(`alter table players drop constraint players_pos_check;
+      delete from players where pos not between 0 and 10 and pos<>16;
+      update players set is_captain=false where team=0;
+      alter table players add constraint players_pos_check check ((pos between 0 and 10 or pos=16) and (team<>2 or pos=0));`);
+    await db.exec(restore);
+    await db.exec(restore);
     const teams=(await db.query('select team,count(*)::int as n from players group by team order by team')).rows;
-    assert.deepEqual(teams.map(r=>[r.team,r.n]),[[0,12],[1,12],[2,1],[3,12]],'Three teams of 11 plus DT, and the referee');
-    assert.equal((await db.query('select count(*)::int as n from bets')).rows[0].n,0,'Old bets removed');
-    assert.equal((await db.query('select name from players where team=0 and pos=10')).rows[0].name,'Nueve del 3','Starters kept');
-    await assert.rejects(()=>db.query("insert into players(team,pos) values(0,12)"),/players_pos_check/);
+    assert.deepEqual(teams.map(r=>[r.team,r.n]),[[0,19],[1,19],[2,1],[3,19]],'Three teams with 7 subs, and the referee');
+    const restored=(await db.query("select team,pos,name,is_captain from players where team in (0,1) and pos between 11 and 18 and pos<>16 and name<>'' order by team,pos")).rows;
+    assert.deepEqual(restored.map(r=>r.name),['gasti','Martín M M','Nicolás Tagliafico','Emilicake','Yamil','Matta','Pablito Nazario'],'Deleted subs are back');
+    assert.equal(restored[0].is_captain,true,'gasti is captain again');
+    assert.equal((await db.query("select owner from players where team=1 and pos=12")).rows[0].owner.slice(0,8),'30a1747c','Owner recovered from the photo folder');
     await backend.asOwner(tokenA,d=>d.query("insert into chat_messages(author,team,text) values('Del 3',3,'hola')"));
     await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query("update players set name='intruso' where team=2 and pos=0")),/permission denied/);
     // Simular lugares antiguos sin propietario: el primer guardado los reclama.

@@ -1,5 +1,5 @@
 -- Centenario: ejecutar una vez en el SQL Editor del proyecto Supabase.
--- Se puede volver a ejecutar. Conserva titulares, DT, fotos, propietarios y boletas (los suplentes ya no existen).
+-- Se puede volver a ejecutar. Conserva jugadores, fotos, propietarios y boletas.
 begin;
 
 create table if not exists public.players (
@@ -12,11 +12,9 @@ alter table public.players add column if not exists is_captain boolean default f
 alter table public.players add column if not exists player_id uuid;
 alter table public.players drop constraint if exists players_team_check;
 alter table public.players add constraint players_team_check check (team in (0,1,2,3));
--- Ya no hay suplentes (triangular de 3 equipos de 11): se quitan esos lugares.
-delete from public.players where team in (0,1) and pos not between 0 and 10 and pos <> 16;
 alter table public.players drop constraint if exists players_pos_check;
-alter table public.players add constraint players_pos_check check ((pos between 0 and 10 or pos = 16) and (team <> 2 or pos = 0));
--- Triangular: equipos 0, 1 y 3 (el 2 es el árbitro). pos 0-10 titulares, pos 16 = DT. Sin suplentes.
+alter table public.players add constraint players_pos_check check (pos between 0 and 18 and (team <> 2 or pos = 0));
+-- Triangular: equipos 0, 1 y 3 (el 2 es el árbitro). pos 0-10 titulares, 11-15 y 17-18 suplentes (7), 16 = DT.
 alter table public.players drop constraint if exists players_name_check;
 alter table public.players add constraint players_name_check check (char_length(name) <= 20);
 
@@ -25,7 +23,7 @@ alter table public.players add constraint players_name_check check (char_length(
 drop trigger if exists t_owner on public.players;
 update public.players set player_id = gen_random_uuid() where name <> '' and player_id is null;
 insert into public.players (team,pos)
-select t,p from (values (0),(1),(3)) tt(t) cross join (select generate_series(0,10) union all select 16) pp(p)
+select t,p from (values (0),(1),(3)) tt(t) cross join generate_series(0,18) pp(p)
 on conflict do nothing;
 insert into public.players (team,pos) values (2,0) on conflict do nothing;
 

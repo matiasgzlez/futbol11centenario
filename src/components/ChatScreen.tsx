@@ -19,7 +19,7 @@ export function ChatScreen() {
   useEffect(() => {
     if (!active) return;
     const d = getData();
-    const mine = d.S.flat().find(p => p.o === d.me && p.n)?.n;
+    const mine = [...d.S.flat(), ...d.subs.flat()].find(p => p.o === d.me && p.n)?.n;
     if (!name) { const n = rememberedName() || mine || ""; setName(n); setEditingName(!n); }
     requestAnimationFrame(() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; });
     // eslint-disable-next-line react-hooks/exhaustive-deps

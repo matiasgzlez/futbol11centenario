@@ -2,11 +2,11 @@
 // Ningún guardado se confirma desde la caché: solo con una respuesta válida de la base.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
-import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, REF, TEAMS, type Bet, type ChatMsg, type Player, type Score, type Squads, type StatId } from "./game";
+import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, REF, SUBS, subIndex, TEAMS, type Bet, type ChatMsg, type Player, type Score, type Squads, type StatId } from "./game";
 
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
-const K = "f11c3", K_REF = "f11_ref", K_COACH = "f11_coach3", K_CHAT = "f11_chat", K_BETS = "f11_bets";
+const K = "f11c3", K_SUBS = "f11_subs3", K_REF = "f11_ref", K_COACH = "f11_coach3", K_CHAT = "f11_chat", K_BETS = "f11_bets";
 /** Comentarios que se cargan en la tribuna (los más recientes). */
 const CHAT_LIMIT = 500;
 type Table = "players" | "chat_messages" | "bets";
@@ -29,7 +29,7 @@ export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; me: st
 const cachedChat = readCache<ChatMsg[]>(K_CHAT, []);
 const cachedCoach = readCache<unknown[]>(K_COACH, []);
 const initial: Squads = {
-  S: readTeams(K, 11),
+  S: readTeams(K, 11), subs: readTeams(K_SUBS, SUBS),
   coach: [0, 1, 2, 3].map(t => (t !== REF && isPlayer(cachedCoach?.[t]) ? cachedCoach[t] as Player : {})),
   referee: (() => { const r = readCache<unknown>(K_REF, {}); return isPlayer(r) ? r : {}; })(),
 };
@@ -43,7 +43,7 @@ let data: DataState = {
 const listeners = new Set<() => void>();
 function setData(patch: Partial<DataState>) {
   data = { ...data, ...patch };
-  if (patch.S || patch.coach || patch.bets) data = { ...data, bets: refreshBetNames(data.bets, data) };
+  if (patch.S || patch.subs || patch.coach || patch.bets) data = { ...data, bets: refreshBetNames(data.bets, data) };
   listeners.forEach(l => l());
 }
 export const getData = () => data;
@@ -95,12 +95,13 @@ function backendError(error: any): string {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowsToSquads(rows: any[]): Squads {
-  const sq: Squads = { S: emptyTeams(11), coach: [{}, {}, {}, {}], referee: {} };
+  const sq: Squads = { S: emptyTeams(11), subs: emptyTeams(SUBS), coach: [{}, {}, {}, {}], referee: {} };
   for (const r of rows) {
     if (!r || ![...TEAMS, REF].includes(r.team) || !Number.isInteger(r.pos)) continue;
     const p: Player = { n: r.name || "", f: r.photo || "", o: r.owner || "", id: r.player_id || "" };
     if (r.team === REF) sq.referee = p;
     else if (r.pos === COACH) sq.coach[r.team] = p;
+    else if (subIndex(r.pos) >= 0) sq.subs[r.team][subIndex(r.pos)] = { ...p, c: !!r.is_captain };
     else if (r.pos >= 0 && r.pos <= 10) sq.S[r.team][r.pos] = { ...p, c: !!r.is_captain };
   }
   return sq;
@@ -108,8 +109,8 @@ function rowsToSquads(rows: any[]): Squads {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function replacePlayers(rows: any[]) {
   const sq = rowsToSquads(rows);
-  if (JSON.stringify([sq.S, sq.coach, sq.referee]) === JSON.stringify([data.S, data.coach, data.referee])) return;
-  writeCache(K, sq.S); writeCache(K_REF, sq.referee); writeCache(K_COACH, sq.coach);
+  if (JSON.stringify([sq.S, sq.subs, sq.coach, sq.referee]) === JSON.stringify([data.S, data.subs, data.coach, data.referee])) return;
+  writeCache(K, sq.S); writeCache(K_SUBS, sq.subs); writeCache(K_REF, sq.referee); writeCache(K_COACH, sq.coach);
   setData(sq);
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

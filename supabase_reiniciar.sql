@@ -2,7 +2,7 @@
 -- Ejecutar en el SQL Editor de Supabase DESPUÉS de supabase_reparacion.sql.
 --
 -- Qué hace:
---   * Libera todos los lugares de los tres equipos (titulares y DT):
+--   * Libera todos los lugares de los tres equipos (titulares, suplentes y DT):
 --     sin nombre, sin foto, sin dueño y sin capitán. El árbitro NO se toca. Los lugares siguen existiendo, vacíos,
 --     así cualquiera puede volver a anotarse desde la web.
 --   * Borra TODAS las boletas del Prode.

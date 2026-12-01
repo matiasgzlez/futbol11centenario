@@ -7,7 +7,7 @@ Stack: Vite + React 19 + TypeScript + Tailwind 4 + Motion (el mismo del switch d
 ## Activar esta versión
 
 1. Abrir el proyecto Supabase `xeukyzwstqbaciugubtf` y entrar en **SQL Editor**.
-2. Para pasar al triangular desde la versión con suplentes, ejecutar **`supabase_tres_equipos.sql`** (libera el banco, crea el Equipo 3 y borra las boletas). Para reparar una base, ejecutar **`supabase_reparacion.sql`** (agrega el lugar de director técnico de cada equipo, `pos 16`). Este archivo incluye las ampliaciones necesarias y puede ejecutarse nuevamente. Conserva los nombres, fotos, propietarios y boletas existentes. Los archivos SQL anteriores quedan como referencia histórica: no volver a ejecutar `supabase_owner.sql`, que reinicia propietarios, ni las políticas anteriores, que permiten borrar boletas ajenas.
+2. Para sumar los suplentes a los 3 equipos, ejecutar **`supabase_suplentes_3_equipos.sql`**. Para reparar una base, ejecutar **`supabase_reparacion.sql`** (agrega el lugar de director técnico de cada equipo, `pos 16`). Este archivo incluye las ampliaciones necesarias y puede ejecutarse nuevamente. Conserva los nombres, fotos, propietarios y boletas existentes. Los archivos SQL anteriores quedan como referencia histórica: no volver a ejecutar `supabase_owner.sql`, que reinicia propietarios, ni las políticas anteriores, que permiten borrar boletas ajenas.
 3. Publicar en Vercel: `vercel.json` indica compilar con `npm run build` y servir `dist/`. Si el proyecto de Vercel estaba configurado como sitio estático sin compilación, revisar que tome esa configuración.
 4. Abrir la web por HTTPS. Comprobar que el indicador muestre **Al día** y probar con dos navegadores: guardar un nombre/foto, comprobarlo desde el otro y recargar ambos. El Prode debe mostrar una sola boleta por acceso después de actualizarlo.
 
@@ -16,8 +16,8 @@ La corrección de la base fue comprobada en PostgreSQL aislado mediante PGlite, 
 ## Qué se corrigió
 
 - El guardado de jugadores, fotos, chat y boletas se confirma únicamente después de una respuesta válida de la base. Un error conserva el formulario y los datos anteriores.
-- Formato triangular: 3 equipos de 11 más DT, sin suplentes (en la base, `team` 0, 1 y 3; el 2 es el árbitro). 1° Equipo 1 vs Equipo 2, 2° ganador vs Equipo 3, 3° perdedor vs Equipo 3, 20' cada uno. El Prode pide los 3 marcadores y calcula el campeón.
-- Los lugares de titulares, DT y árbitro comparten permisos coherentes. Un acceso puede editar sus lugares; los lugares anteriores sin dueño se pueden reclamar al guardarlos.
+- Formato triangular: 3 equipos de 11 más 7 suplentes y DT cada uno (en la base, `team` 0, 1 y 3; el 2 es el árbitro; suplentes en `pos` 11-15 y 17-18, DT en 16). 1° Equipo 1 vs Equipo 2, 2° ganador vs Equipo 3, 3° perdedor vs Equipo 3, 20' cada uno. El Prode pide los 3 marcadores y calcula el campeón.
+- Los lugares de titulares, suplentes, DT y árbitro comparten permisos coherentes. Un acceso puede editar sus lugares; los lugares anteriores sin dueño se pueden reclamar al guardarlos.
 - Cambiar de posición o intercambiar dos lugares del mismo acceso se hace en una transacción. El cambio de capitán también queda compartido y solo puede haber uno por equipo al guardarlo.
 - Las fotos se recortan y comprimen antes de subirlas. Si la subida falla, el nombre y la foto no se dan por guardados. El archivo publicado usa una URL distinta para cada foto nueva, evitando cachés antiguas.
 - La sincronización interpreta correctamente los eventos de Supabase y vuelve a leer los datos confirmados. También actualiza al recuperar internet, volver a la pestaña y cada 20 segundos mientras está visible. Las listas vacías del servidor limpian la caché.
