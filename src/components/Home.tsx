@@ -17,7 +17,7 @@ export function Home() {
         <h1 className="sr-only">UTN contra Sarmiento de Resistencia</h1>
         <p className="home-title">El partido<br />del año</p>
         <div className="home-meta">
-          <span className="meta-date"><b>Domingo 29/11</b> o <b>6/12</b></span>
+          <span className="meta-date"><b>Sábado 5/12</b> · <b>17 hs</b></span>
           <a className="meta-place" href={MAPS} target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.6" /></svg>
             <span>Estadio Centenario<small>Cómo llegar</small></span>

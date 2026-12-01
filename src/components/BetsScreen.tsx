@@ -118,7 +118,7 @@ function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hi
     <header className="ticket-top">
       <span className="ticket-logos"><UtnLogo className="t-utn" wordmark={false} /><span>×</span><CasShield className="t-cas" /></span>
       <b>Prode Centenario</b>
-      <small>Boleta Nº {String(number).padStart(4, "0")} · Domingo 29/11 o 6/12</small>
+      <small>Boleta Nº {String(number).padStart(4, "0")} · Sábado 5/12 · 17 hs</small>
     </header>
     <div className={`ticket-sec${highlight === 0 ? " hot" : ""}`}>
       <span className="ticket-k">Resultado</span>
@@ -290,7 +290,7 @@ function CrtTv({ total, pct, meters, top, f0, f1, chips, leaders, leaderOf, play
           {ch === 1 && <div className="crt-venue">
             <h3 className="crt-title"><small>La cancha:</small>Estadio<br />Centenario</h3>
             <figure className="crt-photo"><img src="/assets/estadio.jpg" alt="Estadio Centenario de Sarmiento, en Resistencia" /></figure>
-            <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Domingo 29/11 o 6/12 · Fútbol 11</p>
+            <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Sábado 5/12 · 17 hs · Fútbol 11</p>
           </div>}
           {award && <div className="crt-award">
             <h3 className="crt-title"><small>Premio {ch - 1} de {STAT_CATEGORIES.length}:</small>{award.icon} {award.title}</h3>
