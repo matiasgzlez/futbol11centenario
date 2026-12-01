@@ -1,16 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { allPlayers, topPlayers, V } from "../lib/game";
 import { go, openPlayer, showTeam, useData, useUi } from "../lib/store";
 import { Avatar, CardView, FutCard } from "./FutCard";
+import { useDialog } from "./PlayerDialog";
 
 const MAPS = "https://www.google.com/maps/place/Estadio+Centenario+-+C.A.+Sarmiento+de+Resistencia/@-27.4426378,-59.0133138,17z/data=!3m1!4b1!4m6!3m5!1s0x94450c783ef7a051:0xcd239a4a8f9ad665!8m2!3d-27.4426378!4d-59.0107389!16s%2Fg%2F1tfcv9pc!5m1!1e4";
 
 export function Home() {
   const data = useData(), ui = useUi();
   const top = topPlayers(data, data.bets);
+  const [staff, setStaff] = useState<number | null>(null);
+  const closeStaff = useCallback(() => setStaff(null), []);
   const off = (r: number) => (r === 0 ? 0 : (r % 2 ? -1 : 1) * Math.ceil(r / 2)); // el mejor al centro
   return <section className={`screen home${ui.screen === "home" ? " active" : ""}`} id="inicio" aria-label="Inicio">
     <StadiumBackground active={ui.screen === "home"} />
+    <StaffDialog m={staff === null ? null : STAFF[staff]} onClose={closeStaff} />
     <div className="home-shade" aria-hidden="true" />
     <div className="home-grid">
       <div className="home-logo">
@@ -24,9 +28,7 @@ export function Home() {
           </a>
         </div>
         <div className="home-staff">
-          <StaffCard kind="ref" label="Árbitro confirmado" name="Mateo Pitana" photo="/assets/arbitro.jpg" pos="ÁRB" />
-          <StaffCard kind="coach" label="Organizador" name="Chiqui Mafia" photo="/assets/organizador.jpg" pos="ORG" />
-          <StaffCard kind="coach" label="Fotógrafo confirmado" name="Sando" photo="/assets/fotografo.jpg" pos="FOT" />
+          {STAFF.map((m, k) => <StaffCard key={m.name} m={m} onOpen={el => { staffOrigin = el.querySelector(".fut")?.getBoundingClientRect() ?? null; setStaff(k); }} />)}
         </div>
       </div>
       <div className="home-fan" role="group" aria-label="Los mejor puntuados">
@@ -108,11 +110,56 @@ function StadiumBackground({ active }: { active: boolean }) {
   return <canvas ref={ref} id="field-bg" aria-hidden="true" />;
 }
 
-/** Carta especial del Home (árbitro, organizador, fotógrafo). La foto se toma de public/assets. */
-function StaffCard({ kind, label, name, photo, pos }: { kind: "ref" | "coach"; label: string; name: string; photo: string; pos: string }) {
-  const votes = { goals: 0, mvp: 0, defender: 0, keeper: 0, assist: 0, cards: 0, bloopers: 0, list: [] };
-  return <figure className={`staff-card ${kind}`}>
-    <CardView compact face={{ t: 2, ovr: null, pos, tier: kind, name, photo, votes }} />
-    <figcaption>{label}</figcaption>
-  </figure>;
+interface Staff { kind: "ref" | "coach"; label: string; role: string; name: string; photo: string; pos: string; quote: string }
+/** Árbitro, organizador y fotógrafo: no se anotan en la web, sus fotos están en public/assets. */
+const STAFF: Staff[] = [
+  { kind: "ref", label: "Árbitro confirmado", role: "Árbitro", name: "Mateo Pitana", photo: "/assets/arbitro.jpg", pos: "ÁRB", quote: "Si tenés pelo largo, no te cobra falta." },
+  { kind: "coach", label: "Organizador", role: "Organizador", name: "Chiqui Mafia", photo: "/assets/organizador.jpg", pos: "ORG", quote: "Consiguió la cancha, armó los equipos y ya está pensando en el asado. Si algo sale mal, la culpa es del árbitro." },
+  { kind: "coach", label: "Fotógrafo confirmado", role: "Fotógrafo", name: "Sando", photo: "/assets/fotografo.jpg", pos: "FOT", quote: "Experto en ciberseguridad. Si tenés un F5 mixto, llamalo: va sí o sí." },
+];
+const NO_VOTES = { goals: 0, mvp: 0, defender: 0, keeper: 0, assist: 0, cards: 0, bloopers: 0, list: [] };
+let staffOrigin: DOMRect | null = null;
+
+function StaffCard({ m, onOpen }: { m: Staff; onOpen: (el: HTMLElement) => void }) {
+  return <button type="button" className={`staff-card ${m.kind}`} aria-label={`${m.label}: ${m.name}. Ver ficha`} onClick={e => onOpen(e.currentTarget)}>
+    <CardView compact face={{ t: 2, ovr: null, pos: m.pos, tier: m.kind, name: m.name, photo: m.photo, votes: NO_VOTES }} />
+    <span className="staff-cap">{m.label}</span>
+  </button>;
+}
+
+/** Ficha del staff: misma salida que la de los jugadores, con la carta grande y su frase. */
+function StaffDialog({ m, onClose }: { m: Staff | null; onClose: () => void }) {
+  const ref = useDialog(!!m, onClose);
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current, from = staffOrigin; staffOrigin = null;
+    if (!m || !el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = el.getBoundingClientRect();
+    if (from && to.width) {
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      el.animate([
+        { transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width})` },
+        { transform: "translate(0,0) scale(1.1) rotateY(-200deg)", offset: .55 },
+        { transform: "translate(0,0) scale(.97) rotateY(-360deg)", offset: .82 },
+        { transform: "none" },
+      ], { duration: 900, easing: "cubic-bezier(.22,.8,.24,1)" });
+    }
+  }, [m]);
+  return <dialog ref={ref} className="pm staff-pm" aria-labelledby="staff-title">
+    {m && <div className="pm-grid">
+      <div className="pm-stage">
+        <span className="pm-burst" aria-hidden="true" />
+        <div ref={card} className="pm-flip">
+          <div className="fut-back" aria-hidden="true"><svg viewBox="0 0 40 46"><path d="M20 1 38 7v16c0 11-8 18-18 22C10 41 2 34 2 23V7Z" /></svg><b>11</b></div>
+          <CardView tilt compact face={{ t: 2, ovr: null, pos: m.pos, tier: m.kind, name: m.name, photo: m.photo, votes: NO_VOTES }} />
+        </div>
+      </div>
+      <div className="pm-info">
+        <button type="button" className="btn-close pm-close" aria-label="Cerrar" onClick={onClose}>✕</button>
+        <p className="pm-kicker"><i className="team-dot" />Staff confirmado · {m.role}</p>
+        <h2 id="staff-title" className="pm-name">{m.name}</h2>
+        <blockquote className="staff-quote">{m.quote}</blockquote>
+      </div>
+    </div>}
+  </dialog>;
 }
