@@ -1,3 +1,4 @@
+import { squarePhoto } from "../lib/photo";
 import { useRef, useState } from "react";
 import { formatRelativeTime, getSlot, PN, safePhoto, COACH } from "../lib/game";
 import { adminDeleteMessage, adminLogin, adminLogout, adminSavePlayer, isAdmin, notifyUser, useData, useUi } from "../lib/store";
@@ -68,11 +69,8 @@ function AdminEdit({ slot, onDone }: { slot: [number, number]; onDone: (msg?: st
   const fixed = t === 2 || i === COACH, shown = safePhoto(photo);
   const pick = (f?: File) => {
     if (!f) return;
-    const img = new Image(), url = URL.createObjectURL(f);
-    img.onload = () => { const c = document.createElement("canvas"), s = c.width = c.height = 400, crop = Math.min(img.width, img.height);
-      c.getContext("2d")!.drawImage(img, (img.width - crop) / 2, (img.height - crop) * .3, crop, crop, 0, 0, s, s); setPhoto(c.toDataURL("image/jpeg", .85)); URL.revokeObjectURL(url); };
-    img.onerror = () => { setErr("No se pudo leer la foto."); URL.revokeObjectURL(url); };
-    img.src = url;
+    setErr("Preparando foto…");
+    squarePhoto(f).then(url => { setPhoto(url); setErr(""); }).catch(e => setErr((e as Error).message));
   };
   const save = async () => {
     const n = name.trim().slice(0, 20);
