@@ -1,11 +1,11 @@
 import { squarePhoto } from "../lib/photo";
 import { useRef, useState } from "react";
-import { formatRelativeTime, getSlot, PN, safePhoto, COACH, SUBS, subIndex, subPos } from "../lib/game";
+import { formatRelativeTime, getSlot, PN, safePhoto, COACH, REF, TEAMS, teamName, teamNo } from "../lib/game";
 import { adminDeleteMessage, adminLogin, adminLogout, adminSavePlayer, isAdmin, notifyUser, useData, useUi } from "../lib/store";
 import { useDialog } from "./PlayerDialog";
 
-const slotLabel = (t: number, i: number) => t === 2 ? "Árbitro" : i === COACH ? `Equipo ${t + 1} · DT` : i >= 11 ? `Equipo ${t + 1} · Suplente ${subIndex(i) + 1}` : `Equipo ${t + 1} · ${PN[i]}`;
-const SLOTS: [number, number][] = [...[0, 1].flatMap(t => [...Array.from({ length: 11 }, (_, i) => [t, i] as [number, number]), ...[...Array.from({ length: SUBS }, (_, k) => subPos(k)), COACH].map(i => [t, i] as [number, number])]), [2, 0]];
+const slotLabel = (t: number, i: number) => t === REF ? "Árbitro" : i === COACH ? `${teamName(t)} · DT` : `${teamName(t)} · ${PN[i]}`;
+const SLOTS: [number, number][] = [...TEAMS.flatMap(t => [...Array.from({ length: 11 }, (_, i) => [t, i] as [number, number]), [t, COACH] as [number, number]]), [REF, 0]];
 
 /** Panel de administración: moderar comentarios y editar cualquier jugador. */
 export function AdminDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -66,7 +66,7 @@ function AdminEdit({ slot, onDone }: { slot: [number, number]; onDone: (msg?: st
   const [name, setName] = useState(p.n || ""), [photo, setPhoto] = useState(p.f || ""), [cap, setCap] = useState(!!p.c), [target, setTarget] = useState(`${t}_${i}`);
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const fixed = t === 2 || i === COACH, shown = safePhoto(photo);
+  const fixed = t === REF || i === COACH, shown = safePhoto(photo);
   const pick = (f?: File) => {
     if (!f) return;
     setErr("Preparando foto…");
@@ -89,8 +89,7 @@ function AdminEdit({ slot, onDone }: { slot: [number, number]; onDone: (msg?: st
     {!fixed && <>
       <label className="field" htmlFor="admin-player-mv">Posición</label>
       <select id="admin-player-mv" value={target} onChange={e => setTarget(e.target.value)}>
-        {[0, 1].flatMap(k => [...PN.map((n, j) => <option key={`${k}_${j}`} value={`${k}_${j}`}>Eq {k + 1} · {n}{data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}</option>),
-          ...Array.from({ length: SUBS }, (_, s) => <option key={`${k}_${subPos(s)}`} value={`${k}_${subPos(s)}`}>Eq {k + 1} · Suplente {s + 1}{data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}</option>)])}
+        {TEAMS.flatMap(k => PN.map((n, j) => <option key={`${k}_${j}`} value={`${k}_${j}`}>Eq {teamNo(k)} · {n}{data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}</option>))}
       </select>
       <label className="switch"><input type="checkbox" checked={cap} onChange={e => setCap(e.target.checked)} /><span className="switch-ui" aria-hidden="true" /><span><b>Capitán</b><small>Uno por equipo.</small></span></label>
     </>}

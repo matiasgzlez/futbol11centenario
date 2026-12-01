@@ -2,7 +2,7 @@
 -- Ejecutar en el SQL Editor de Supabase DESPUÉS de supabase_reparacion.sql.
 --
 -- Qué hace:
---   * Libera todos los lugares de los dos equipos (titulares, suplentes y DT):
+--   * Libera todos los lugares de los tres equipos (titulares y DT):
 --     sin nombre, sin foto, sin dueño y sin capitán. El árbitro NO se toca. Los lugares siguen existiendo, vacíos,
 --     así cualquiera puede volver a anotarse desde la web.
 --   * Borra TODAS las boletas del Prode.
@@ -16,7 +16,7 @@ begin;
 update public.players
 set name = '', photo = null, owner = null, player_id = null,
     is_captain = false, updated_at = now()
-where team in (0, 1);
+where team in (0, 1, 3);
 
 delete from public.bets;
 
@@ -24,7 +24,7 @@ commit;
 
 -- Comprobación: 0 jugadores anotados, 0 boletas y el árbitro intacto.
 select
-  (select count(*) from public.players where team in (0,1) and name <> '') as jugadores_anotados,
+  (select count(*) from public.players where team in (0,1,3) and name <> '') as jugadores_anotados,
   (select name from public.players where team = 2 and pos = 0)           as arbitro,
   (select count(*) from public.bets)                     as boletas;
 

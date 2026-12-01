@@ -7,22 +7,33 @@ export const POS = ["ARQ", "LI", "DFC", "DFC", "LD", "MC", "MC", "MC", "EI", "DC
 // Escalonada para que ninguna carta quede justo detrás de otra en la cancha.
 export const V: [number, number][] = [[50, 90], [10, 68], [35, 72], [65, 72], [90, 68], [28, 41], [50, 43], [72, 41], [11, 16], [50, 11], [89, 16]];
 export const COACH = 16;
-/** Suplentes por equipo. En la base ocupan las posiciones 11 a 15 y 17 a 18 (la 16 es del DT). */
-export const SUBS = 7;
-export const subPos = (k: number) => (k < 5 ? 11 + k : 12 + k);
-export const subIndex = (pos: number) => (pos >= 11 && pos <= 15 ? pos - 11 : pos === 17 || pos === 18 ? pos - 12 : -1);
+/** Triangular: tres equipos de 11 sin suplentes. En la base son team 0, 1 y 3 (el 2 es el árbitro). */
+export const TEAMS = [0, 1, 3] as const;
+export type TeamId = typeof TEAMS[number];
+export const REF = 2;
+/** Número que ve la gente: Equipo 1, 2 o 3. */
+export const teamNo = (t: number) => (t === 3 ? 3 : t + 1);
+export const teamName = (t: number) => `Equipo ${teamNo(t)}`;
+export const TEAM_COLOR: Record<TeamId, string> = { 0: "Azul", 1: "Rojo", 3: "Violeta" };
+/** Clase del puntito de color de cada equipo. */
+export const teamDot = (t: number) => (t === 0 ? "blue" : t === 1 ? "red" : "violet");
+/** Duración de cada partido, en minutos. */
+export const MATCH_MIN = 20;
 
 export interface Player { n?: string; f?: string; o?: string; id?: string; c?: boolean }
 export type Team = 0 | 1;
 export interface ChatMsg { id: string; author: string; team: number | null; photo: string | null; text: string; time: string; owner?: string; image?: string | null }
 export interface Bet {
-  id: string; user: string; s0: number; s1: number; team_pick: string; total_goals: string;
+  /** s0-s1: partido 1 (Equipo 1 vs 2). m2: ganador del 1° vs Equipo 3. m3: perdedor del 1° vs Equipo 3. */
+  id: string; user: string; s0: number; s1: number; m2: Score; m3: Score; team_pick: string; total_goals: string;
   scorer: string; mvp: string; defender: string; keeper: string; assist: string; yellow_card: string; blooper: string;
   refs: Record<string, string>; amount: number; time: string; owner: string;
   /** Hasta 3 jugadores por premio (IDs estables y nombres para mostrar). */
   sel: Record<StatId, { ids: string[]; names: string[] }>;
 }
-export interface Squads { S: Player[][]; subs: Player[][]; coach: Player[]; referee: Player }
+/** `S` y `coach` se indexan por id de equipo (0, 1 y 3); el lugar 2 queda vacío. */
+export type Score = [number, number];
+export interface Squads { S: Player[][]; coach: Player[]; referee: Player }
 
 export const STAT_CATEGORIES = [
   { id: "scorer", icon: "⚽", title: "Goleador", sub: "Quién mete los goles o abre el marcador", defaultVal: "Cualquiera" },
@@ -44,9 +55,8 @@ export function safePhoto(photo: unknown): string {
 export const initials = (name?: string) => String(name || "").trim().slice(0, 2).toUpperCase();
 
 export function getSlot(sq: Squads, t: number, i: number): Player {
-  if (t === 2) return sq.referee;
+  if (t === REF) return sq.referee;
   if (i === COACH) return sq.coach[t] || {};
-  if (i >= 11) return sq.subs[t]?.[subIndex(i)] || {};
   return sq.S[t]?.[i] || {};
 }
 /** Un lugar libre lo puede tomar cualquiera; uno ocupado, solo el acceso que lo cargó. */
@@ -84,27 +94,57 @@ export function cardInfo(sq: Squads, bets: Bet[], t: number, i: number, override
   const b = getPlayerBets(bets, p.n, p.id);
   const votes = b.goals + b.mvp + b.defender + b.keeper + b.assist;
   const ovr = name ? Math.min(99, 75 + votes * 2 + (p.c ? 1 : 0)) : null;
-  const tier = t === 2 ? "ref" : i === COACH ? "coach" : (ovr ?? 0) >= 85 ? "inform" : "";
-  const pos = t === 2 ? "ÁRB" : i === COACH ? "DT" : i >= 11 ? "SUP" : POS[i];
+  const tier = t === REF ? "ref" : i === COACH ? "coach" : (ovr ?? 0) >= 85 ? "inform" : "";
+  const pos = t === REF ? "ÁRB" : i === COACH ? "DT" : POS[i] ?? "";
   return { p, b, ovr, tier, pos, votes };
 }
 
 export function teamPlayers(sq: Squads, t: number) {
-  return [...sq.S[t].map((p, pos) => ({ ...p, t, pos })), ...sq.subs[t].map((p, i) => ({ ...p, t, pos: subPos(i) }))]
+  return (sq.S[t] || []).map((p, pos) => ({ ...p, t, pos }))
     .filter(p => typeof p.n === "string" && p.n.trim())
     .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${t}_${p.pos}` }));
 }
 export type ListedPlayer = ReturnType<typeof teamPlayers>[number];
-export const allPlayers = (sq: Squads) => [...teamPlayers(sq, 0), ...teamPlayers(sq, 1)];
+export const allPlayers = (sq: Squads) => TEAMS.flatMap(t => teamPlayers(sq, t));
 
 export function teamAvg(sq: Squads, bets: Bet[], t: number) {
-  const r = sq.S[t].map((p, i) => (p.n ? cardInfo(sq, bets, t, i).ovr! : 0)).filter(Boolean);
+  const r = (sq.S[t] || []).map((p, i) => (p.n ? cardInfo(sq, bets, t, i).ovr! : 0)).filter(Boolean);
   return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : 0;
 }
 export function topPlayers(sq: Squads, bets: Bet[], n = 5) {
-  return [0, 1].flatMap(t => [...sq.S[t].map((p, i) => ({ t, i, p })), ...sq.subs[t].map((p, k) => ({ t, i: subPos(k), p }))])
+  return TEAMS.flatMap(t => (sq.S[t] || []).map((p, i) => ({ t: t as number, i, p })))
     .filter(x => x.p.n).map(x => ({ ...x, ovr: cardInfo(sq, bets, x.t, x.i).ovr! }))
     .sort((a, b) => b.ovr - a.ovr || Number(!!b.p.f) - Number(!!a.p.f) || a.p.n!.localeCompare(b.p.n!)).slice(0, n);
+}
+
+const goals = (v: unknown) => Math.max(0, Math.min(15, Number(v) || 0));
+
+// ---------- Triangular ----------
+export interface Match { n: 1 | 2 | 3; home: number | null; away: number; label: string; homeLabel: string; score: Score }
+/** Los tres partidos según el resultado del primero. Si empata, el 2° y el 3° quedan "a sorteo". */
+export function fixture(r: { s0: number; s1: number; m2: Score; m3: Score }): Match[] {
+  const w = r.s0 > r.s1 ? 0 : r.s0 < r.s1 ? 1 : null, l = w === null ? null : 1 - w;
+  return [
+    { n: 1, home: 0, away: 1, label: "Equipo 1 vs Equipo 2", homeLabel: "Equipo 1", score: [r.s0, r.s1] },
+    { n: 2, home: w, away: 3, label: "Ganador del 1° vs Equipo 3", homeLabel: w === null ? "Ganador del sorteo" : teamName(w), score: r.m2 },
+    { n: 3, home: l, away: 3, label: "Perdedor del 1° vs Equipo 3", homeLabel: l === null ? "Perdedor del sorteo" : teamName(l), score: r.m3 },
+  ];
+}
+/** Campeón del triangular: puntos (3/1/0), diferencia de gol y goles a favor. null si no se puede definir. */
+export function champion(r: { s0: number; s1: number; m2: Score; m3: Score }): number | null {
+  const rank = (w: number) => {
+    const l = 1 - w, t: Record<number, { pts: number; gd: number; gf: number }> = { 0: { pts: 0, gd: 0, gf: 0 }, 1: { pts: 0, gd: 0, gf: 0 }, 3: { pts: 0, gd: 0, gf: 0 } };
+    for (const [a, b, [x, y]] of [[0, 1, [r.s0, r.s1]], [w, 3, r.m2], [l, 3, r.m3]] as [number, number, Score][]) {
+      t[a].gf += x; t[b].gf += y; t[a].gd += x - y; t[b].gd += y - x;
+      if (x > y) t[a].pts += 3; else if (x < y) t[b].pts += 3; else { t[a].pts++; t[b].pts++; }
+    }
+    const order = [0, 1, 3].sort((a, b) => t[b].pts - t[a].pts || t[b].gd - t[a].gd || t[b].gf - t[a].gf);
+    const [a, b] = [t[order[0]], t[order[1]]];
+    return a.pts === b.pts && a.gd === b.gd && a.gf === b.gf ? null : order[0];
+  };
+  if (r.s0 !== r.s1) return rank(r.s0 > r.s1 ? 0 : 1);
+  const a = rank(0), b = rank(1);
+  return a === b ? a : null;
 }
 
 /** Boletas nuevas y antiguas comparten un único formato en pantalla. */
@@ -119,9 +159,10 @@ export function mapBetRow(b: any): Bet | null {
     const m = String(b.team_pick || "").match(/(\d+)\s*-\s*(\d+)/);
     [s0, s1] = m ? [Number(m[1]), Number(m[2])] : b.team_pick === "1" ? [1, 2] : b.team_pick === "emp" ? [1, 1] : [2, 1];
   }
-  s0 = Math.max(0, Math.min(15, Number(s0) || 0)); s1 = Math.max(0, Math.min(15, Number(s1) || 0));
+  s0 = goals(s0); s1 = goals(s1);
+  const score = (v: unknown): Score => (Array.isArray(v) ? [goals(v[0]), goals(v[1])] : [0, 0]);
   return {
-    id: b.id, user: b.user_name || b.user || "Anónimo", s0, s1,
+    id: b.id, user: b.user_name || b.user || "Anónimo", s0, s1, m2: score(p.m2), m3: score(p.m3),
     team_pick: s0 > s1 ? "0" : s0 < s1 ? "1" : "emp", total_goals: s0 + s1 >= 3 ? "mas" : "menos",
     scorer: b.scorer || "", mvp: p.mvp || b.mvp || "", defender: p.defender || b.defender || "",
     keeper: p.keeper || b.keeper || "", assist: p.assist || b.assist || "",

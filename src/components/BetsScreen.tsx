@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { allPlayers, formatRelativeTime, MAX_PICKS, STAT_CATEGORIES, type Bet, type ListedPlayer, type StatId } from "../lib/game";
+import { allPlayers, champion, fixture, formatRelativeTime, MATCH_MIN, MAX_PICKS, STAT_CATEGORIES, TEAMS, teamName, teamNo, type Bet, type ListedPlayer, type Match, type Score, type StatId } from "../lib/game";
 import { deleteBet, getData, go, notifyUser, rememberedName, saveBet, useData, useUi } from "../lib/store";
 import { FutCard } from "./FutCard";
 import { CasShield, UtnLogo } from "./Logos";
 import { useDialog } from "./PlayerDialog";
 
 type Sel = Partial<Record<StatId, string[]>>;
-interface Draft { user: string; s0: number; s1: number; chips: number; sel: Sel }
-const EMPTY: Draft = { user: "", s0: 1, s1: 0, chips: 500, sel: {} };
+interface Draft { user: string; s0: number; s1: number; m2: Score; m3: Score; chips: number; sel: Sel }
+const EMPTY: Draft = { user: "", s0: 1, s1: 0, m2: [0, 0], m3: [0, 0], chips: 500, sel: {} };
 const CHIPS = [100, 250, 500, 1000];
-const STEPS = ["Resultado", "Premios", "Fichas"] as const;
+const STEPS = ["Partidos", "Premios", "Fichas"] as const;
+/** Clase de color de un equipo; "tx" cuando todavía no se sabe quién juega. */
+const tc = (t: number | null) => (t === null ? "tx" : `t${t}`);
+const short = (m: Match, side: 0 | 1) => (side ? `Eq ${teamNo(m.away)}` : m.home === null ? (m.n === 2 ? "Ganador" : "Perdedor") : `Eq ${teamNo(m.home)}`);
+const champText = (r: { s0: number; s1: number; m2: Score; m3: Score }) => { const c = champion(r); return c === null ? (r.s0 === r.s1 ? "Depende del sorteo" : "Empate en la tabla") : teamName(c); };
 
 function claimedName() {
   const d = getData();
-  for (const t of [0, 1]) for (const p of [...d.S[t], ...d.subs[t]]) if (p.o === d.me && p.n) return p.n;
+  for (const t of TEAMS) for (const p of d.S[t]) if (p.o === d.me && p.n) return p.n;
   return "";
 }
 /** Pasa la boleta guardada al borrador (IDs de jugador → claves de la lista actual). */
@@ -24,7 +28,7 @@ function draftFromBet(b: Bet, players: ListedPlayer[]): Draft {
     const keys = (v.ids.length ? v.ids.map(id => players.find(p => p.id === id)?.key) : v.names.map(n => players.find(p => p.n.toLowerCase() === n.toLowerCase())?.key)).filter(Boolean) as string[];
     if (keys.length) sel[c.id] = keys.slice(0, MAX_PICKS);
   }
-  return { user: b.user, s0: b.s0, s1: b.s1, chips: b.amount, sel };
+  return { user: b.user, s0: b.s0, s1: b.s1, m2: b.m2, m3: b.m3, chips: b.amount, sel };
 }
 
 export function BetsScreen() {
@@ -55,7 +59,7 @@ export function BetsScreen() {
     if (!user) { setFeedback({ msg: "Escribí tu nombre para imprimir la boleta.", ok: false }); return; }
     setBusy(true); setFeedback({ msg: "", ok: false });
     try {
-      await saveBet({ user, s0: draft.s0, s1: draft.s1, chips: draft.chips, sel: draft.sel });
+      await saveBet({ user, s0: draft.s0, s1: draft.s1, m2: draft.m2, m3: draft.m3, chips: draft.chips, sel: draft.sel });
       setWizard(false); setPrinted(n => n + 1);
       setFeedback({ msg: "Boleta impresa y guardada para todos.", ok: true }); notifyUser("Tu boleta está guardada.");
     } catch (e) { setFeedback({ msg: (e as Error).message, ok: false }); } finally { setBusy(false); }
@@ -113,7 +117,6 @@ export function BetsScreen() {
 function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hideChips }: { draft: Draft | null; names: (c: StatId) => string[]; number: number; state: "example" | "draft" | "saved"; highlight: number; idPrefix?: string; printKey?: number; hideChips?: boolean }) {
   const id = (s: string) => (idPrefix ? `${idPrefix}-${s}` : undefined);
   const d = draft;
-  const winner = !d ? "—" : d.s0 > d.s1 ? "Gana Equipo 1" : d.s0 < d.s1 ? "Gana Equipo 2" : "Empate";
   return <article className={`ticket ${state}`} key={printKey} aria-label="Tu boleta">
     <header className="ticket-top">
       <span className="ticket-logos"><UtnLogo className="t-utn" wordmark={false} /><span>×</span><CasShield className="t-cas" /></span>
@@ -121,11 +124,12 @@ function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hi
       <small>Boleta Nº {String(number).padStart(4, "0")} · Sábado 5/12 · 17 hs</small>
     </header>
     <div className={`ticket-sec${highlight === 0 ? " hot" : ""}`}>
-      <span className="ticket-k">Resultado</span>
-      <div className={`ticket-result ${!d ? "" : d.s0 > d.s1 ? "t0" : d.s0 < d.s1 ? "t1" : ""}`}>
-        <b>{winner}</b><span id={id("score")}>{d ? `${d.s0} – ${d.s1}` : "– –"}</span>
-      </div>
-      <small id={id("goals")}>{d ? (d.s0 + d.s1 >= 3 ? "+2.5 goles" : "-2.5 goles") : "Elegí quién gana"}</small>
+      <span className="ticket-k">Partidos · {MATCH_MIN}' cada uno</span>
+      {fixture(d ?? EMPTY).map(m => <div key={m.n} className="ticket-match">
+        <em>{m.n}°</em><span className={tc(m.home)}>{short(m, 0)}</span>
+        <b id={m.n === 1 ? id("score") : undefined}>{d ? `${m.score[0]} – ${m.score[1]}` : "– –"}</b>
+        <span className={tc(m.away)}>{short(m, 1)}</span></div>)}
+      <div className="ticket-row champ"><span>🏆 Campeón</span><b id={id("champ")} className={d ? "" : "nil"}>{d ? champText(d) : "—"}</b></div>
     </div>
     <div className={`ticket-sec${highlight === 1 ? " hot" : ""}`}>
       <span className="ticket-k">Premios</span>
@@ -145,7 +149,8 @@ function MiniTicket({ bet }: { bet: Bet }) {
   const picks = STAT_CATEGORIES.filter(c => bet.sel?.[c.id]?.names.length).slice(0, 3);
   return <div className="mini-ticket">
     <b>{bet.user}</b>
-    <span className={`mt-score ${bet.s0 > bet.s1 ? "t0" : bet.s0 < bet.s1 ? "t1" : ""}`}>{bet.s0} – {bet.s1}</span>
+    <span className={`mt-score ${tc(champion(bet))}`}>🏆 {champion(bet) === null ? "?" : `Eq ${teamNo(champion(bet)!)}`}</span>
+    <small className="mt-matches">{fixture(bet).map(m => `${m.score[0]}-${m.score[1]}`).join(" · ")}</small>
     {picks.map(c => <small key={c.id}>{c.icon} {bet.sel[c.id].names.join(", ")}</small>)}
     <em>🪙 {bet.amount} · {formatRelativeTime(bet.time)}</em>
   </div>;
@@ -156,15 +161,13 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
   draft: Draft; setDraft: (f: (d: Draft) => Draft) => void; step: number; setStep: (n: number) => void; cat: StatId; setCat: (c: StatId) => void;
   players: ListedPlayer[]; busy: boolean; onSubmit: () => void; onClose: () => void; feedback: string;
 }) {
-  const chooseWinner = (pick: "0" | "1" | "emp") => setDraft(d => {
-    let a = d.s0, b = d.s1;
-    if (pick === "0" && a <= b) { a = Math.min(15, b + 1); }
-    else if (pick === "1" && b <= a) { b = Math.min(15, a + 1); }
-    else if (pick === "emp") b = a;
-    return { ...d, s0: a, s1: b };
+  /** Suma o resta un gol en un partido (1, 2 o 3) y lado (0 local, 1 visitante). */
+  const stepScore = (n: 1 | 2 | 3, side: 0 | 1, delta: number) => setDraft(d => {
+    const g = (v: number) => Math.max(0, Math.min(15, v + delta));
+    if (n === 1) return side ? { ...d, s1: g(d.s1) } : { ...d, s0: g(d.s0) };
+    const k = n === 2 ? "m2" : "m3", cur = d[k];
+    return { ...d, [k]: (side ? [cur[0], g(cur[1])] : [g(cur[0]), cur[1]]) as Score };
   });
-  const stepScore = (team: 0 | 1, delta: number) => setDraft(d => (team ? { ...d, s1: Math.max(0, Math.min(15, d.s1 + delta)) } : { ...d, s0: Math.max(0, Math.min(15, d.s0 + delta)) }));
-  const winner = draft.s0 > draft.s1 ? "0" : draft.s0 < draft.s1 ? "1" : "emp";
   const chosen = draft.sel[cat] || [];
   const toggle = (key: string) => setDraft(d => {
     const cur = d.sel[cat] || [];
@@ -172,7 +175,7 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
     return { ...d, sel: { ...d.sel, [cat]: next } };
   });
   const info = STAT_CATEGORIES.find(c => c.id === cat)!;
-  const byTeam = useMemo(() => [0, 1].map(t => players.filter(p => p.t === t)), [players]);
+  const byTeam = useMemo(() => TEAMS.map(t => ({ t, list: players.filter(p => p.t === t) })), [players]);
   return <div className="bet-wizard" role="dialog" aria-modal="false" aria-labelledby="wiz-title">
     <div className="wiz-head">
       <ol className="wiz-steps">{STEPS.map((s, k) => <li key={s} className={k === step ? "on" : k < step ? "done" : ""}><button type="button" onClick={() => setStep(k)} aria-current={k === step ? "step" : undefined}><i>{k < step ? "✓" : k + 1}</i>{s}</button></li>)}</ol>
@@ -180,20 +183,22 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
     </div>
 
     {step === 0 && <div className="wiz-body wiz-result">
-      <h3 id="wiz-title">¿Quién gana?</h3>
-      <div className="winner-pick">
-        <button type="button" className={`win-btn t0${winner === "0" ? " sel" : ""}`} onClick={() => chooseWinner("0")}><span className="wb-crest" /><b>Equipo 1</b><small>Azul</small></button>
-        <button type="button" className={`win-btn draw${winner === "emp" ? " sel" : ""}`} onClick={() => chooseWinner("emp")}><b>Empate</b></button>
-        <button type="button" className={`win-btn t1${winner === "1" ? " sel" : ""}`} onClick={() => chooseWinner("1")}><span className="wb-crest" /><b>Equipo 2</b><small>Rojo</small></button>
-      </div>
-      <div className="score-mini">
-        <span>Marcador exacto (opcional)</span>
-        {([0, 1] as const).map(t => <div key={t} className={`score-team t${t + 1}`}>
-          <button type="button" className="score-btn" aria-label={`Restar gol al Equipo ${t + 1}`} onClick={() => stepScore(t, -1)}>−</button>
-          <b id={`score-val-${t}`}>{t ? draft.s1 : draft.s0}</b>
-          <button type="button" className="score-btn" aria-label={`Sumar gol al Equipo ${t + 1}`} onClick={() => stepScore(t, 1)}>+</button>
+      <h3 id="wiz-title">Los 3 partidos</h3>
+      <p className="matches-hint">{MATCH_MIN}' cada uno. El 2° y el 3° se arman solos según quién gane el 1°.</p>
+      <div className="matches">
+        {fixture(draft).map(m => <div key={m.n} className="match-card" data-match={m.n}>
+          <span className="mc-n">{m.n}°</span>
+          {([0, 1] as const).map(side => { const t = side ? m.away : m.home, label = side ? teamName(m.away) : m.homeLabel; return <div key={side} className={`mc-side score-team ${tc(t)}`}>
+            <span className="mc-team">{label}</span>
+            <span className="mc-score">
+              <button type="button" className="score-btn" aria-label={`Restar gol a ${label} en el partido ${m.n}`} onClick={() => stepScore(m.n, side, -1)}>−</button>
+              <b id={`score-${m.n}-${side}`}>{m.score[side]}</b>
+              <button type="button" className="score-btn" aria-label={`Sumar gol a ${label} en el partido ${m.n}`} onClick={() => stepScore(m.n, side, 1)}>+</button>
+            </span></div>; })}
+          {m.n === 1 && draft.s0 === draft.s1 && <p className="mc-note">Empate: se sortea quién juega el 2°.</p>}
         </div>)}
       </div>
+      <p className="champ-banner"><span>🏆 Campeón según tu boleta</span><b className={tc(champion(draft))}>{champText(draft)}</b></p>
     </div>}
 
     {step === 1 && <div className="wiz-body wiz-awards">
@@ -204,8 +209,8 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
       </div>
       <div className="award-players">
         <p className="award-hint"><b>{info.icon} {info.title}:</b> {info.sub}. Tocá hasta {MAX_PICKS} cartas. <span className="award-count">{chosen.length}/{MAX_PICKS}</span></p>
-        {byTeam.map((list, t) => <div key={t} className="award-team">
-          <span className={`award-team-lbl t${t}`}>Equipo {t + 1}</span>
+        {byTeam.map(({ t, list }) => <div key={t} className="award-team">
+          <span className={`award-team-lbl t${t}`}>{teamName(t)}</span>
           <div className="award-grid">
             {list.map(p => { const on = chosen.includes(p.key), full = !on && chosen.length >= MAX_PICKS; return <button key={p.key} type="button" data-pick-player={p.key} data-player={p.n}
               className={`award-card${on ? " sel" : ""}${full ? " full" : ""}`} aria-pressed={on} aria-label={`${p.n}${on ? ", elegido" : ""}`} onClick={() => toggle(p.key)}>
@@ -235,7 +240,9 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
 /** Lo que dice la banda: un tablero de estadio con cómo vienen las apuestas. */
 function Band({ bets, players }: { bets: Bet[]; players: ListedPlayer[] }) {
   const total = bets.length;
-  const t1 = bets.filter(b => b.s0 > b.s1).length, t2 = bets.filter(b => b.s0 < b.s1).length, emp = total - t1 - t2;
+  // Campeón según cada boleta (las que no lo definen no suman a ningún equipo).
+  const champs = bets.map(b => champion(b));
+  const count = (t: number) => champs.filter(c => c === t).length;
   const pct = (n: number) => (total ? Math.round(n / total * 100) : 0);
   const scores: Record<string, number> = {};
   for (const b of bets) scores[`${b.s0}-${b.s1}`] = (scores[`${b.s0}-${b.s1}`] || 0) + 1;
@@ -247,8 +254,8 @@ function Band({ bets, players }: { bets: Bet[]; players: ListedPlayer[] }) {
     return Object.entries(n).sort((a, b) => b[1] - a[1])[0];
   };
   const chips = bets.reduce((a, b) => a + (b.amount || 0), 0);
-  const meters = [["t0", "Equipo 1", t1], ["emp", "Empate", emp], ["t1", "Equipo 2", t2]] as const;
-  const top = Math.max(1, t1, emp, t2);
+  const meters = [["t0", "Equipo 1", count(0)], ["t1", "Equipo 2", count(1)], ["t3", "Equipo 3", count(3)]] as const;
+  const top = Math.max(1, ...meters.map(m => m[2]));
   const leaders = STAT_CATEGORIES.map(c => ({ c, l: leader(c.id) })).filter(x => x.l);
   return <CrtTv total={total} pct={pct} meters={meters} top={top} f0={f0} f1={f1} chips={chips} leaders={leaders as { c: typeof STAT_CATEGORIES[number]; l: [string, number] }[]} leaderOf={leader} players={players} />;
 }
@@ -256,7 +263,7 @@ function Band({ bets, players }: { bets: Bet[]; players: ListedPlayer[] }) {
 const CH_COUNT = 2 + STAT_CATEGORIES.length;
 /** Televisor CRT: CH −/+ cambian de canal (informe, la cancha y un canal por premio). */
 function CrtTv({ total, pct, meters, top, f0, f1, chips, leaders, leaderOf, players }: {
-  total: number; pct: (n: number) => number; meters: readonly (readonly ["t0" | "emp" | "t1", string, number])[]; top: number; f0: string; f1: string; chips: number;
+  total: number; pct: (n: number) => number; meters: readonly (readonly ["t0" | "t1" | "t3", string, number])[]; top: number; f0: string; f1: string; chips: number;
   leaders: { c: typeof STAT_CATEGORIES[number]; l: [string, number] }[]; leaderOf: (c: StatId) => [string, number] | undefined; players: ListedPlayer[];
 }) {
   const [ch, setCh] = useState(0), [on, setOn] = useState(true), [auto, setAuto] = useState(false);
@@ -272,12 +279,13 @@ function CrtTv({ total, pct, meters, top, f0, f1, chips, leaders, leaderOf, play
           <div className="crt-osd" aria-hidden="true"><span>CH {String(ch + 1).padStart(3, "0")}</span><span className="crt-live"><i />EN VIVO</span></div>
           {ch === 0 && <>
             <h3 className="crt-title"><small>Informe:</small>Lo que dice<br />la banda</h3>
-            <div className="crt-odds" role="img" aria-label={`Gana Equipo 1 ${pct(meters[0][2])}%, empate ${pct(meters[1][2])}%, gana Equipo 2 ${pct(meters[2][2])}%`}>
+            <p className="crt-odds-k">¿Quién sale campeón?</p>
+            <div className="crt-odds" role="img" aria-label={`Campeón: Equipo 1 ${pct(meters[0][2])}%, Equipo 2 ${pct(meters[1][2])}%, Equipo 3 ${pct(meters[2][2])}%`}>
               {meters.map(([k, l, n]) => <div key={k} className={`crt-odd ${k}${n === top && total ? " lead" : ""}`}><b>{pct(n)}<small>%</small></b><span>{l}</span></div>)}
-              <div className="crt-split" aria-hidden="true">{total ? meters.map(([k, , n]) => <i key={k} className={k} style={{ flexGrow: Math.max(n, .0001) }} />) : <i className="emp" style={{ flexGrow: 1 }} />}</div>
+              <div className="crt-split" aria-hidden="true">{total ? meters.map(([k, , n]) => <i key={k} className={k} style={{ flexGrow: Math.max(n, .0001) }} />) : <i className="none" style={{ flexGrow: 1 }} />}</div>
             </div>
             <div className="crt-facts">
-              <div className="crt-fact"><small>Marcador más votado</small><b>{f0} – {f1}</b></div>
+              <div className="crt-fact"><small>1° partido más votado</small><b>{f0} – {f1}</b></div>
               <div className="crt-fact"><small>Fichas en juego</small><b id="stat-chips">{chips.toLocaleString("es-AR")}</b></div>
               <div className="crt-fact"><small>Boletas</small><b>{total}</b></div>
             </div>
@@ -290,7 +298,7 @@ function CrtTv({ total, pct, meters, top, f0, f1, chips, leaders, leaderOf, play
           {ch === 1 && <div className="crt-venue">
             <h3 className="crt-title"><small>La cancha:</small>Estadio<br />Centenario</h3>
             <figure className="crt-photo"><img src="/assets/estadio.jpg" alt="Estadio Centenario de Sarmiento, en Resistencia" /></figure>
-            <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Sábado 5/12 · 17 hs · Fútbol 11</p>
+            <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Sábado 5/12 · 17 hs · Triangular de {MATCH_MIN}'</p>
           </div>}
           {award && <div className="crt-award">
             <h3 className="crt-title"><small>Premio {ch - 1} de {STAT_CATEGORIES.length}:</small>{award.icon} {award.title}</h3>
@@ -330,7 +338,7 @@ function Viewer({ bets, index, setIndex, me }: { bets: Bet[]; index: number | nu
     {b && <>
       <button type="button" className="bv-arrow prev" aria-label="Boleta anterior" onClick={() => setIndex((i - 1 + bets.length) % bets.length)}>‹</button>
       <div className="bv-stage" key={b.id}>
-        <Ticket draft={{ user: b.user, s0: b.s0, s1: b.s1, chips: b.amount, sel: {} }} names={names} number={bets.length - i} state="saved" highlight={-1} />
+        <Ticket draft={{ user: b.user, s0: b.s0, s1: b.s1, m2: b.m2, m3: b.m3, chips: b.amount, sel: {} }} names={names} number={bets.length - i} state="saved" highlight={-1} />
         <p className="bv-meta">{b.owner === me ? "Tu boleta · " : ""}{formatRelativeTime(b.time)} · {i + 1} de {bets.length}</p>
       </div>
       <button type="button" className="bv-arrow next" aria-label="Boleta siguiente" onClick={() => setIndex((i + 1) % bets.length)}>›</button>
