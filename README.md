@@ -1,6 +1,6 @@
 # Fútbol 11 · Centenario
 
-Web para organizar el partido UTN × Sarmiento de Resistencia en el Estadio Centenario, con estética de Ultimate Team. Estaba previsto para el domingo 4 de octubre de 2026, pero se suspendió por lluvia y la nueva fecha está a confirmar. Supabase comparte jugadores, fotos, comentarios y Prode.
+Web para organizar el partido UTN × Sarmiento de Resistencia en el Estadio Centenario, con estética de Ultimate Team. Se juega el sábado 5 de diciembre de 2026 a las 17 hs. Supabase comparte jugadores, fotos, comentarios y Prode.
 
 Stack: Vite + React 19 + TypeScript + Tailwind 4 + Motion (el mismo del switch de MARQ). El código está en `src/`: `lib/store.ts` (Supabase, caché, tiempo real), `lib/game.ts` (cartas, medias y boletas) y `components/` (pantallas).
 
