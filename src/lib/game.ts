@@ -7,6 +7,10 @@ export const POS = ["ARQ", "LI", "DFC", "DFC", "LD", "MC", "MC", "MC", "EI", "DC
 // Escalonada para que ninguna carta quede justo detrás de otra en la cancha.
 export const V: [number, number][] = [[50, 90], [10, 68], [35, 72], [65, 72], [90, 68], [28, 41], [50, 43], [72, 41], [11, 16], [50, 11], [89, 16]];
 export const COACH = 16;
+/** Suplentes por equipo. En la base ocupan las posiciones 11 a 15 y 17 a 18 (la 16 es del DT). */
+export const SUBS = 7;
+export const subPos = (k: number) => (k < 5 ? 11 + k : 12 + k);
+export const subIndex = (pos: number) => (pos >= 11 && pos <= 15 ? pos - 11 : pos === 17 || pos === 18 ? pos - 12 : -1);
 
 export interface Player { n?: string; f?: string; o?: string; id?: string; c?: boolean }
 export type Team = 0 | 1;
@@ -42,7 +46,7 @@ export const initials = (name?: string) => String(name || "").trim().slice(0, 2)
 export function getSlot(sq: Squads, t: number, i: number): Player {
   if (t === 2) return sq.referee;
   if (i === COACH) return sq.coach[t] || {};
-  if (i >= 11) return sq.subs[t]?.[i - 11] || {};
+  if (i >= 11) return sq.subs[t]?.[subIndex(i)] || {};
   return sq.S[t]?.[i] || {};
 }
 /** Un lugar libre lo puede tomar cualquiera; uno ocupado, solo el acceso que lo cargó. */
@@ -86,7 +90,7 @@ export function cardInfo(sq: Squads, bets: Bet[], t: number, i: number, override
 }
 
 export function teamPlayers(sq: Squads, t: number) {
-  return [...sq.S[t].map((p, pos) => ({ ...p, t, pos })), ...sq.subs[t].map((p, i) => ({ ...p, t, pos: i + 11 }))]
+  return [...sq.S[t].map((p, pos) => ({ ...p, t, pos })), ...sq.subs[t].map((p, i) => ({ ...p, t, pos: subPos(i) }))]
     .filter(p => typeof p.n === "string" && p.n.trim())
     .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${t}_${p.pos}` }));
 }
@@ -98,7 +102,7 @@ export function teamAvg(sq: Squads, bets: Bet[], t: number) {
   return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : 0;
 }
 export function topPlayers(sq: Squads, bets: Bet[], n = 5) {
-  return [0, 1].flatMap(t => [...sq.S[t].map((p, i) => ({ t, i, p })), ...sq.subs[t].map((p, k) => ({ t, i: 11 + k, p }))])
+  return [0, 1].flatMap(t => [...sq.S[t].map((p, i) => ({ t, i, p })), ...sq.subs[t].map((p, k) => ({ t, i: subPos(k), p }))])
     .filter(x => x.p.n).map(x => ({ ...x, ovr: cardInfo(sq, bets, x.t, x.i).ovr! }))
     .sort((a, b) => b.ovr - a.ovr || Number(!!b.p.f) - Number(!!a.p.f) || a.p.n!.localeCompare(b.p.n!)).slice(0, n);
 }

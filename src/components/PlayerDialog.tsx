@@ -1,6 +1,6 @@
 import { squarePhoto } from "../lib/photo";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cardInfo, getSlot, isMine, PN, safePhoto, COACH } from "../lib/game";
+import { cardInfo, getSlot, isMine, PN, safePhoto, COACH, SUBS, subPos } from "../lib/game";
 import { getUi, go, notifyUser, savePlayer, setUi, takePlayerOrigin, useData, useUi } from "../lib/store";
 import { CardView } from "./FutCard";
 
@@ -95,7 +95,7 @@ export function PlayerDialog() {
   };
   const options = [0, 1].flatMap(k => [
     { label: `Equipo ${k + 1} - Titulares`, items: PN.map((n, j) => ({ v: `${k}_${j}`, text: `Eq ${k + 1} · ${n}${data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}`, dis: !isMine(data, data.me, k, j) })) },
-    { label: `Equipo ${k + 1} - Suplentes`, items: [0, 1, 2, 3, 4].map(s => ({ v: `${k}_${11 + s}`, text: `Eq ${k + 1} · Suplente ${s + 1}${data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}`, dis: !isMine(data, data.me, k, 11 + s) })) },
+    { label: `Equipo ${k + 1} - Suplentes`, items: Array.from({ length: SUBS }, (_, s) => ({ v: `${k}_${subPos(s)}`, text: `Eq ${k + 1} · Suplente ${s + 1}${data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}`, dis: !isMine(data, data.me, k, subPos(s)) })) },
   ]);
   const rows: [string, string, number][] = [["GOL", "Goleador", info.b.goals], ["MVP", "Figura", info.b.mvp], ["DEF", "Muralla", info.b.defender], ["ATJ", "Arquero", info.b.keeper], ["ASI", "Asistencia", info.b.assist], ["TAR", "Amarilla", info.b.cards], ["ASD", "Paga el asado", info.b.bloopers]];
   const max = Math.max(1, ...rows.map(r => r[2]));

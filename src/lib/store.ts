@@ -2,7 +2,7 @@
 // Ningún guardado se confirma desde la caché: solo con una respuesta válida de la base.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
-import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
+import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, SUBS, subIndex, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
 
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
@@ -28,7 +28,7 @@ export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; me: st
 const cachedChat = readCache<ChatMsg[]>(K_CHAT, []);
 const cachedCoach = readCache<unknown[]>(K_COACH, []);
 const initial: Squads = {
-  S: readTeams(K, 11), subs: readTeams(K_SUBS, 5),
+  S: readTeams(K, 11), subs: readTeams(K_SUBS, SUBS),
   coach: [0, 1].map(t => (isPlayer(cachedCoach?.[t]) ? cachedCoach[t] as Player : {})),
   referee: (() => { const r = readCache<unknown>(K_REF, {}); return isPlayer(r) ? r : {}; })(),
 };
@@ -94,13 +94,13 @@ function backendError(error: any): string {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowsToSquads(rows: any[]): Squads {
-  const sq: Squads = { S: emptyTeams(11), subs: emptyTeams(5), coach: [{}, {}], referee: {} };
+  const sq: Squads = { S: emptyTeams(11), subs: emptyTeams(SUBS), coach: [{}, {}], referee: {} };
   for (const r of rows) {
     if (!r || ![0, 1, 2].includes(r.team) || !Number.isInteger(r.pos)) continue;
     const p: Player = { n: r.name || "", f: r.photo || "", o: r.owner || "", id: r.player_id || "" };
     if (r.team === 2) sq.referee = p;
     else if (r.pos === COACH) sq.coach[r.team] = p;
-    else if (r.pos >= 11 && r.pos < 16) sq.subs[r.team][r.pos - 11] = { ...p, c: !!r.is_captain };
+    else if (subIndex(r.pos) >= 0) sq.subs[r.team][subIndex(r.pos)] = { ...p, c: !!r.is_captain };
     else if (r.pos >= 0 && r.pos <= 10) sq.S[r.team][r.pos] = { ...p, c: !!r.is_captain };
   }
   return sq;
