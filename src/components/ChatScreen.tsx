@@ -1,3 +1,4 @@
+import { chatPhoto } from "../lib/photo";
 import { useEffect, useRef, useState } from "react";
 import { formatRelativeTime, safePhoto } from "../lib/game";
 import { getData, go, rememberedName, sendChat, useData, useUi } from "../lib/store";
@@ -8,22 +9,6 @@ const EMOJIS = ["⚽", "🔥", "🥅", "🧤", "🏆", "🍻", "🟨", "🟥", "
 // El color del nombre dice de qué equipo es: azul, rojo o turquesa (hinchada).
 const teamColor = (team: number | null | undefined) => (team === 0 ? "#6fa8ff" : team === 1 ? "#ff7a86" : "#37c9a6");
 const hhmm = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
-
-/** Comprime la foto (lado mayor 1280px, JPEG) antes de subirla. */
-function compress(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/") || file.size > 15 * 1024 * 1024) { reject(new Error("Elegí una imagen de hasta 15 MB.")); return; }
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg", .82));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo leer la foto. Probá con un JPG o PNG.")); };
-    img.src = url;
-  });
-}
 
 export function ChatScreen() {
   const data = useData(), ui = useUi();
@@ -49,7 +34,7 @@ export function ChatScreen() {
     try { await sendChat(author, text, image || undefined); setMsg(""); setImage(""); setEditingName(false); setEmojis(false); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const attach = async (f?: File) => { if (!f) return; try { setImage(await compress(f)); setError(""); } catch (e) { setError((e as Error).message); } };
+  const attach = async (f?: File) => { if (!f) return; try { setImage(await chatPhoto(f)); setError(""); } catch (e) { setError((e as Error).message); } };
 
   return <section className={`screen screen-dlg chat-screen wa${active ? " active" : ""}`} id="dlg-chat" aria-labelledby="chat-title">
     <div className="modal-hdr wa-hdr">

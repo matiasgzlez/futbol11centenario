@@ -1,3 +1,4 @@
+import { squarePhoto } from "../lib/photo";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardInfo, getSlot, isMine, PN, safePhoto, COACH } from "../lib/game";
 import { getUi, go, notifyUser, savePlayer, setUi, takePlayerOrigin, useData, useUi } from "../lib/store";
@@ -77,21 +78,10 @@ export function PlayerDialog() {
 
   const pickPhoto = (f?: File) => {
     if (!f) return;
-    if (!f.type.startsWith("image/") || f.size > 15 * 1024 * 1024) { setError("Elegí una imagen de hasta 15 MB."); return; }
-    const image = new Image(), url = URL.createObjectURL(f), editingKey = key;
+    const editingKey = key;
     setLoadingPhoto(true); setError("Preparando foto…");
-    const done = () => { URL.revokeObjectURL(url); setLoadingPhoto(false); };
-    image.onload = () => {
-      try {
-        if (getUi().player?.join("_") !== editingKey) return;
-        // Recorte cuadrado de 400px, un poco hacia arriba (las caras suelen estar arriba).
-        const canvas = document.createElement("canvas"), size = canvas.width = canvas.height = 400, crop = Math.min(image.width, image.height);
-        canvas.getContext("2d")!.drawImage(image, (image.width - crop) / 2, (image.height - crop) * .3, crop, crop, 0, 0, size, size);
-        setPhoto(canvas.toDataURL("image/jpeg", .85)); setError("");
-      } catch { setError("No se pudo leer la foto. Probá con un JPG o PNG."); } finally { done(); }
-    };
-    image.onerror = () => { setError("No se pudo leer la foto. Probá con un JPG o PNG."); done(); };
-    image.src = url;
+    squarePhoto(f).then(url => { if (getUi().player?.join("_") === editingKey) { setPhoto(url); setError(""); } })
+      .catch(e => setError((e as Error).message)).finally(() => setLoadingPhoto(false));
   };
   const save = async () => {
     if (busy || loadingPhoto) return;
@@ -134,6 +124,7 @@ export function PlayerDialog() {
         {!editing ? <>
           <h2 id="pm-title" className="pm-name">{p.n || "Lugar libre"}</h2>
           <div className="pm-tags">{p.c && !fixed && <span className="pm-tag cap">Capitán</span>}{mine && p.n && <span className="pm-tag me">Tu carta</span>}{!mine && <span className="pm-tag">Solo quien la cargó puede editarla</span>}</div>
+          {!mine && <p className="pm-hint">¿Es tu carta y no te deja cambiar la foto? Abrí la web desde el mismo celular y la misma app con la que te anotaste (si fue desde WhatsApp, abrila desde WhatsApp). Si no, pedile al admin que te la suba.</p>}
           {!fixed && <>
             <div className="pm-grid-stats">
               <div className="pm-tile ovr"><b>{info.ovr}</b><span>Media</span></div>

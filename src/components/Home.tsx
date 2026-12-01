@@ -26,6 +26,7 @@ export function Home() {
         <div className="home-staff">
           <StaffCard kind="ref" label="Árbitro confirmado" name="Mateo Pitana" photo="/assets/arbitro.jpg" pos="ÁRB" />
           <StaffCard kind="coach" label="Organizador" name="Chiqui Mafia" photo="/assets/organizador.jpg" pos="ORG" />
+          <StaffCard kind="coach" label="Fotógrafo confirmado" name="El Fotógrafo" photo="/assets/fotografo.jpg" pos="FOT" />
         </div>
       </div>
       <div className="home-fan" role="group" aria-label="Los mejor puntuados">
@@ -107,7 +108,7 @@ function StadiumBackground({ active }: { active: boolean }) {
   return <canvas ref={ref} id="field-bg" aria-hidden="true" />;
 }
 
-/** Carta especial del Home (árbitro, organizador). La foto se toma de public/assets. */
+/** Carta especial del Home (árbitro, organizador, fotógrafo). La foto se toma de public/assets. */
 function StaffCard({ kind, label, name, photo, pos }: { kind: "ref" | "coach"; label: string; name: string; photo: string; pos: string }) {
   const votes = { goals: 0, mvp: 0, defender: 0, keeper: 0, assist: 0, cards: 0, bloopers: 0, list: [] };
   return <figure className={`staff-card ${kind}`}>
