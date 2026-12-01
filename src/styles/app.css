@@ -1450,8 +1450,11 @@ body[data-screen="home"] .mode-switch{backdrop-filter:none;-webkit-backdrop-filt
 /* ---------- Orden final: celular (siempre al último) ---------- */
 @media (max-width:700px){
   .squad #pitch{--tilt:22deg;--card-w:clamp(48px,min(15vw,7.8svh),74px)}
-  .squad .bench-strip{gap:6px;overflow:visible}
-  .squad .bench-strip .b-slot{width:min(16.5vw,8svh)}
+  /* 7 suplentes: el banco se desliza de costado, la carta cortada al borde avisa que hay más */
+  .squad .bench-strip{gap:6px;overflow-x:auto;overflow-y:visible;justify-content:flex-start;padding:4px 14px 2px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .squad .bench-strip::-webkit-scrollbar{display:none}
+  .squad .bench-strip .bench-slots{flex:none}
+  .squad .bench-strip .b-slot{width:min(16.5vw,8svh);flex:none;scroll-snap-align:start}
   .squad .b-slot-nm{font-size:10.5px}
   dialog.pm{height:100svh;width:100vw}
   .pm-grid{max-height:100svh}

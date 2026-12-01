@@ -26,6 +26,13 @@ async function runDatabaseTests(){
     await player(0,16,'El Profe');
     assert.equal((await db.query('select name from players where team=0 and pos=16')).rows[0].name,'El Profe','Coach slot exists');
     await assert.rejects(()=>player(0,16,'El Profe',{target_team:0,target_pos:5}),/técnico/);
+    // Banco de 7: las posiciones 17 y 18 existen y se puede pasar de ahí a la cancha.
+    await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','supabase_suplentes.sql'),'utf8'));
+    assert.equal((await db.query("select count(*)::int as n from players where team in (0,1) and pos between 11 and 18 and pos<>16")).rows[0].n,14,'Seven subs per team');
+    await player(1,18,'Séptimo');
+    await player(1,18,'Séptimo',{target_team:1,target_pos:10});
+    assert.equal((await db.query('select name from players where team=1 and pos=10')).rows[0].name,'Séptimo','Sub 7 moves to the pitch');
+    assert.equal((await db.query('select name from players where team=1 and pos=18')).rows[0].name,'','Sub 7 slot released');
     await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query("update players set name='intruso' where team=2 and pos=0")),/permission denied/);
     // Simular lugares antiguos sin propietario: el primer guardado los reclama.
     await db.query("update players set name='Sin acceso',owner=null where team=0 and pos=3");

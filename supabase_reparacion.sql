@@ -13,8 +13,8 @@ alter table public.players add column if not exists player_id uuid;
 alter table public.players drop constraint if exists players_team_check;
 alter table public.players add constraint players_team_check check (team in (0,1,2));
 alter table public.players drop constraint if exists players_pos_check;
-alter table public.players add constraint players_pos_check check (pos between 0 and 16 and (team <> 2 or pos = 0));
--- pos 16 = director técnico de cada equipo.
+alter table public.players add constraint players_pos_check check (pos between 0 and 18 and (team <> 2 or pos = 0));
+-- pos 16 = director técnico de cada equipo; 11-15 y 17-18 = suplentes (7).
 alter table public.players drop constraint if exists players_name_check;
 alter table public.players add constraint players_name_check check (char_length(name) <= 20);
 
@@ -23,7 +23,7 @@ alter table public.players add constraint players_name_check check (char_length(
 drop trigger if exists t_owner on public.players;
 update public.players set player_id = gen_random_uuid() where name <> '' and player_id is null;
 insert into public.players (team,pos)
-select t,p from generate_series(0,1) t cross join generate_series(0,16) p
+select t,p from generate_series(0,1) t cross join generate_series(0,18) p
 on conflict do nothing;
 insert into public.players (team,pos) values (2,0) on conflict do nothing;
 

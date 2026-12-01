@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatRelativeTime, PN, POS, teamAvg, V, COACH, type ChatMsg } from "../lib/game";
+import { formatRelativeTime, PN, POS, teamAvg, V, COACH, subIndex, subPos, type ChatMsg } from "../lib/game";
 import { go, openPlayer, useData, useUi } from "../lib/store";
 import { Avatar, FutCard } from "./FutCard";
 
@@ -41,7 +41,7 @@ export function Squad() {
     <div className="bench-strip" id="bench-section" role="group" aria-label="Suplentes">
       <span className="strip-lbl">Suplentes</span>
       {[0, 1].map(team => <div key={team} className="bench-slots" id={`bench-t${team}`}>
-        {data.subs[team].map((_, k) => <BenchSlot key={k} t={team} i={11 + k} empty={`Sup ${k + 1}`} opened={open === 11 + k && team === t} />)}
+        {data.subs[team].map((_, k) => <BenchSlot key={k} t={team} i={subPos(k)} empty={`Sup ${k + 1}`} opened={open === subPos(k) && team === t} />)}
       </div>)}
     </div>
     <aside className="team-panel" aria-label={`Equipo ${t + 1}`}>
@@ -60,9 +60,9 @@ const styleOf = (css: string) => Object.fromEntries(css.split(";").filter(Boolea
 
 function BenchSlot({ t, i, empty, opened }: { t: number; i: number; empty: string; opened: boolean }) {
   const data = useData();
-  const p = i === COACH ? data.coach[t] || {} : data.subs[t][i - 11] || {};
+  const p = i === COACH ? data.coach[t] || {} : data.subs[t][subIndex(i)] || {};
   return <button type="button" className={`b-slot${opened ? " opened" : ""}`} data-slot={`${t}_${i}`}
-    aria-label={`${i === COACH ? `Equipo ${t + 1}, director técnico` : `Equipo ${t + 1}, suplente ${i - 10}`}: ${p.n || "lugar libre"}`}
+    aria-label={`${i === COACH ? `Equipo ${t + 1}, director técnico` : `Equipo ${t + 1}, suplente ${subIndex(i) + 1}`}: ${p.n || "lugar libre"}`}
     onClick={e => pick(t, i, e.currentTarget)}>
     <FutCard t={t} i={i} compact />{(!p.n || i !== COACH) && <div className={`b-slot-nm${p.n ? "" : " e"}`}>{p.n || empty}</div>}
   </button>;
