@@ -28,10 +28,8 @@ async function main(){
   const fixtureToken=crypto.randomUUID();
   const names=[['Facu','Ramiro',"D'Angelo",'Cachete','Esteban','Augusto','Nico','Gonza','Gasti','','Tomi'],['Mati','Emi','Wuerich','Jere','Juan','Marcos','Drazen','Tomás','Santi','El Matador','Nacho']];
   const fixture=(t,i,n)=>backend.db.query('update players set name=$1,owner=$2,player_id=$3 where team=$4 and pos=$5',[n,hash(fixtureToken),crypto.randomUUID(),t,i]);
-  // Triangular: equipos 0, 1 y 3 (el 2 es el árbitro). Quedan libres 0_9 y 3_10.
-  names[3]=['Lean','Bruno','Ezequiel','Lucho','Pipo','Tincho','Coco','Rulo','Fito','Toto',''];
-  for(const t of [0,1,3])for(let i=0;i<11;i++)if(names[t][i])await fixture(t,i,names[t][i]);
-  await fixture(2,0,'Pablo');
+  for(let t=0;t<2;t++)for(let i=0;i<11;i++)if(names[t][i])await fixture(t,i,names[t][i]);
+  for(const [t,i,n] of [[0,11,'Fede'],[0,12,'Fran'],[1,11,'Leo'],[1,12,'Lucas'],[2,0,'Pablo']])await fixture(t,i,n);
   const rpcRequests=[];
   const imageBuffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8iQAAAAASUVORK5CYII=','base64');
   async function context(token,viewport={width:1440,height:1080},storage=null){
@@ -108,15 +106,13 @@ async function main(){
     // Una carta ocupada abre en modo ficha; "Editar mi carta" pasa al formulario.
     if(await page.locator('#insp-open').isVisible())await page.locator('#insp-open').click();
   }
-  // El switch de arriba: Equipo 1, Equipo 2, Equipo 3, Apuestas, Comentarios.
-  async function toTeam(page,t){await page.locator('.mode-switch button').nth(t===3?2:t).click();await page.waitForFunction(n=>document.querySelector('#plantilla.active')?.dataset.team===String(n),t)}
-  async function openPlayer(page,t,i){await toTeam(page,t);await openSlot(page,page.locator(`#pitch [data-slot="${t}_${i}"]`))}
+  async function openPlayer(page,t,i){await openSlot(page,page.locator(`#pitch [data-slot="${t}_${i}"]`))}
   const slotName=(page,t,i)=>page.locator(`#pitch [data-slot="${t}_${i}"]`).getAttribute('aria-label');
   async function waitSaved(page){await page.waitForFunction(()=>!document.querySelector('#dlg').open)}
   try{
     const a=await context(tokenA),b=await context(tokenB);const page=a.page,other=b.page;
     assert.equal(await page.locator('dialog:visible').count(),0,'Closed dialogs are invisible');
-    assert.equal(await page.locator('#tile-teams em').textContent(),'Quedan 2 lugares en cancha');
+    assert.equal(await page.locator('#tile-teams em').textContent(),'Queda 1 lugar en cancha');
     await checkWidth(page);
     await page.screenshot({path:path.join(output,'desktop-home.png')});
     await toSquad(page);await page.waitForTimeout(900);await checkWidth(page);
@@ -141,20 +137,14 @@ async function main(){
     await page.waitForFunction(()=>document.querySelector('#player-error').textContent.includes('subir la foto'));
     assert.equal(rpcRequests.length,calls);backend.failStorage=false;
     await page.locator('#save').click();await waitSaved(page);await refresh(other);
-    await toTeam(other,0);assert.equal(await other.locator('#pitch [data-slot="0_9"] .fut-name').textContent(),'Ivo');
+    await toSquad(other);assert.equal(await other.locator('#pitch [data-slot="0_9"] .fut-name').textContent(),'Ivo');
     assert.ok((await other.locator('#pitch [data-slot="0_9"] .fut-photo').evaluate(e=>getComputedStyle(e).backgroundImage)).includes('/fotos/'),'Uploaded photo visible in another browser');
     await page.reload();await page.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Al día');
     await openPlayer(page,0,9);await page.locator('#inp').fill("Ivo D'Angelo");await page.locator('#save').click();await waitSaved(page);
-    // Apuestas: los 3 partidos (el 2° se arma con el ganador del 1°), premios tocando cartas (hasta 3) y fichas.
+    // Apuestas: arrancar, elegir ganador, premios tocando cartas (hasta 3) y fichas.
     const pick=(pg,name)=>pg.locator(`.award-card[data-player="${name}"]`).click();
     await page.locator('#btn-bets').click();await page.locator('#bet-start').click();
-    await page.locator('[data-match="1"] .mc-side.t0 .score-btn').last().click();
-    assert.equal(await page.locator('[data-match="2"] .mc-side.t0 .mc-team').textContent(),'Equipo 1','Winner of match 1 plays match 2');
-    assert.equal(await page.locator('[data-match="3"] .mc-side.t1 .mc-team').textContent(),'Equipo 2','Loser of match 1 plays match 3');
-    assert.equal(await page.locator('#ticket-champ').textContent(),'Equipo 1');
-    for(let k=0;k<2;k++)await page.locator('[data-match="2"] .mc-side.t3 .score-btn').last().click();
-    assert.equal(await page.locator('#ticket-champ').textContent(),'Equipo 3','Champion follows the table');
-    await page.locator('#bet-next').click();
+    await page.locator('.win-btn.t0').click();await page.locator('#bet-next').click();
     await page.locator('[data-cat="scorer"]').click();await pick(page,"Ivo D'Angelo");
     await page.locator('[data-cat="mvp"]').click();await pick(page,"D'Angelo");
     await page.locator('[data-cat="keeper"]').click();await pick(page,'Mati');
@@ -168,7 +158,7 @@ async function main(){
     await page.waitForFunction(()=>document.querySelector('#bet-feedback').classList.contains('success'));
     assert.equal(await page.locator('#bets-count').textContent(),'1');
     await page.locator('#bet-start').click();
-    for(let k=0;k<2;k++)await page.locator('[data-match="1"] .mc-side.t1 .score-btn').last().click();
+    await page.locator('.score-team.t2 .score-btn').last().click();await page.locator('.score-team.t2 .score-btn').last().click();
     await page.locator('#bet-next').click();await page.locator('#bet-next').click();await page.locator('#bet-btn-submit').click();
     await page.waitForFunction(()=>document.querySelector('#bet-feedback').classList.contains('success'));
     assert.equal((await backend.db.query('select count(*)::int as n from bets')).rows[0].n,1);
@@ -180,35 +170,33 @@ async function main(){
     await other.locator('#bet-inp-user').fill('Ivo');await other.locator('#bet-btn-submit').click();await other.waitForFunction(()=>document.querySelector('#bet-feedback').classList.contains('success'));
     assert.equal((await backend.db.query('select count(*)::int as n from bets')).rows[0].n,2);await other.locator('#bets-cls').click();
     await refresh(page);await page.locator('#btn-bets').click();await page.locator('#bet-start').click();
-    assert.equal(await page.locator('#score-1-1').textContent(),'2','Saved exact score survives reopen');
-    assert.equal(await page.locator('#score-2-1').textContent(),'2','Saved match 2 survives reopen');
+    assert.equal(await page.locator('#score-val-1').textContent(),'2','Saved exact score survives reopen');
     await page.locator('.bet-wizard .btn-close').click();await page.locator('#bets-cls').click();
     // Renombre y movimiento conservan el voto por ID, capitanía y foto.
-    await openPlayer(page,0,9);await page.locator('#inp').fill('Ivo actualizado');await page.locator('#mv').selectOption('3_10');await page.locator('#save').click();await waitSaved(page);
+    await openPlayer(page,0,9);await page.locator('#inp').fill('Ivo actualizado');await page.locator('#mv').selectOption('0_13');await page.locator('#save').click();await waitSaved(page);
     await page.locator('#btn-bets').click();assert.equal(await page.locator('#ticket-scorer').textContent(),'Ivo actualizado');await page.locator('#bets-cls').click();
     assert.equal((await backend.db.query('select name from players where team=0 and pos=9')).rows[0].name,'');
-    await refresh(other);await toTeam(other,3);assert.equal(await other.locator('#pitch [data-slot="3_10"] .fut-name').textContent(),'Ivo actualizado');
-    assert.equal(await other.locator('#bench-t3 .b-slot').count(),7,'Team 3 has a bench of 7');
+    await refresh(other);assert.equal(await other.locator('#bench-t0 .b-slot-nm').filter({hasText:'Ivo actualizado'}).count(),1);
     // Una lectura vieja que termina después del guardado no pisa la confirmación nueva.
     let release,captured;
     const snapshotCaptured=new Promise(resolve=>captured=resolve);
     backend.holdPlayers={captured,wait:new Promise(resolve=>release=resolve)};
     const oldSync=page.evaluate(()=>sync());await snapshotCaptured;
-    await openPlayer(page,3,10);
+    await openSlot(page,page.locator('#bench-t0 .b-slot').filter({hasText:'Ivo actualizado'}));
     await page.locator('#inp').fill('Ivo final');await page.locator('#save').click();await waitSaved(page);
     release();await oldSync;
-    assert.equal(await page.locator('#pitch [data-slot="3_10"] .fut-name').textContent(),'Ivo final');
+    assert.equal(await page.locator('#bench-t0 .b-slot-nm').filter({hasText:'Ivo final'}).count(),1);
     // Volver al nombre utilizado por las comprobaciones siguientes.
-    await openPlayer(page,3,10);await page.locator('#inp').fill('Ivo actualizado');await page.locator('#save').click();await waitSaved(page);
+    await openSlot(page,page.locator('#bench-t0 .b-slot').filter({hasText:'Ivo final'}));await page.locator('#inp').fill('Ivo actualizado');await page.locator('#save').click();await waitSaved(page);
     // Broadcast con payload anidado hace una lectura; datos no confirmados no se aplican.
     const reads=backend.reads;
     await other.evaluate(()=>handleLiveNotice({event:'player_extra',payload:{row:{team:0,pos:9,name:'Falso'}}}));
     await other.waitForFunction(()=>document.querySelector('#tile-teams em').textContent==='Queda 1 lugar en cancha');
     await new Promise(resolve=>setTimeout(resolve,250));assert.ok(backend.reads>reads);
-    await toTeam(other,0);assert.ok((await slotName(other,0,9)).endsWith('lugar libre'),'Unconfirmed broadcast data is not shown');
+    assert.ok((await slotName(other,0,9)).endsWith('lugar libre'),'Unconfirmed broadcast data is not shown');
     // Recuperar el mismo acceso permite editar en un tercer navegador.
     const recovered=await context(tokenA,{width:390,height:844});const mobile=recovered.page;
-    await openPlayer(mobile,3,10);
+    await openSlot(mobile,mobile.locator('#bench-t0 .b-slot').filter({hasText:'Ivo actualizado'}));
     assert.equal(await mobile.locator('#inp').isDisabled(),false,'The same access can edit on another device');await mobile.locator('#cls').click();
     await checkWidth(mobile);await mobile.screenshot({path:path.join(output,'mobile.png')});
     await mobile.locator('#btn-bets').click();await checkWidth(mobile);
@@ -249,7 +237,7 @@ async function main(){
     const saved=(await backend.db.query('select user_name,team_pick,amount,owner from bets')).rows;
     assert.equal(saved.length,1,'Only the own bet is rescued');assert.equal(saved[0].owner,hash(tokenC));assert.equal(saved[0].user_name,'Rescatado');assert.equal(saved[0].amount,1000);
     const pred=JSON.parse(saved[0].team_pick);
-    assert.deepEqual([pred.s0,pred.s1,pred.m2,pred.m3],[3,1,[0,0],[0,0]],'Match 1 kept, matches 2 and 3 to complete');
+    assert.deepEqual([pred.s0,pred.s1],[3,1],'Score kept');
     assert.deepEqual(pred.names.scorer,['Juan']);assert.deepEqual(pred.names.mvp,['Nacho']);assert.deepEqual(pred.names.keeper,[],'Missing players are skipped');
     await backend.db.exec('delete from bets');await rescued.page.reload();await rescued.page.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Al día');
     await new Promise(resolve=>setTimeout(resolve,500));

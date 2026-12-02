@@ -2,11 +2,11 @@
 // Ningún guardado se confirma desde la caché: solo con una respuesta válida de la base.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
-import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, REF, SUBS, subIndex, TEAMS, type Bet, type ChatMsg, type Player, type Score, type Squads, type StatId } from "./game";
+import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, SUBS, subIndex, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
 
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
-const K = "f11c3", K_SUBS = "f11_subs3", K_REF = "f11_ref", K_COACH = "f11_coach3", K_CHAT = "f11_chat", K_BETS = "f11_bets";
+const K = "f11c", K_SUBS = "f11_subs", K_REF = "f11_ref", K_COACH = "f11_coach", K_CHAT = "f11_chat", K_BETS = "f11_bets";
 /** Comentarios que se cargan en la tribuna (los más recientes). */
 const CHAT_LIMIT = 500;
 type Table = "players" | "chat_messages" | "bets";
@@ -16,12 +16,11 @@ function readCache<T>(key: string, fallback: T): T {
 }
 const writeCache = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin almacenamiento */ } };
 const isPlayer = (p: unknown): p is Player => !!p && typeof p === "object" && !Array.isArray(p);
-/** Equipos indexados por id (0, 1 y 3); el 2 es el árbitro y queda vacío. */
 function readTeams(key: string, size: number): Player[][] {
   const d = readCache<unknown[][] | null>(key, null);
-  return [0, 1, 2, 3].map(t => (t === REF ? [] : Array.from({ length: size }, (_, i) => { const p = d?.[t]?.[i]; return isPlayer(p) ? p : {}; })));
+  return [0, 1].map(t => Array.from({ length: size }, (_, i) => { const p = d?.[t]?.[i]; return isPlayer(p) ? p : {}; }));
 }
-const emptyTeams = (size: number): Player[][] => [0, 1, 2, 3].map(t => (t === REF ? [] : Array.from({ length: size }, () => ({}))));
+const emptyTeams = (size: number): Player[][] => [0, 1].map(() => Array.from({ length: size }, () => ({})));
 
 export interface Status { label: string; bad: boolean; detail: string }
 export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; me: string; status: Status; ready: Record<Table, boolean> }
@@ -43,7 +42,7 @@ const cachedChat = readCache<ChatMsg[]>(K_CHAT, []);
 const cachedCoach = readCache<unknown[]>(K_COACH, []);
 const initial: Squads = {
   S: readTeams(K, 11), subs: readTeams(K_SUBS, SUBS),
-  coach: [0, 1, 2, 3].map(t => (t !== REF && isPlayer(cachedCoach?.[t]) ? cachedCoach[t] as Player : {})),
+  coach: [0, 1].map(t => (isPlayer(cachedCoach?.[t]) ? cachedCoach[t] as Player : {})),
   referee: (() => { const r = readCache<unknown>(K_REF, {}); return isPlayer(r) ? r : {}; })(),
 };
 let data: DataState = {
@@ -65,14 +64,14 @@ export const useData = () => useSyncExternalStore(subscribe, () => data);
 
 // ---------- Interfaz ----------
 export type Screen = "home" | "squad" | "bets" | "chat";
-export interface UiState { screen: Screen; back: "home" | "squad"; view: number; inspected: [number, number] | null; player: [number, number] | null; toast: string; toastId: number }
+export interface UiState { screen: Screen; back: "home" | "squad"; view: 0 | 1; inspected: [number, number] | null; player: [number, number] | null; toast: string; toastId: number }
 let ui: UiState = { screen: "home", back: "home", view: 0, inspected: null, player: null, toast: "", toastId: 0 };
 const uiListeners = new Set<() => void>();
 export function setUi(patch: Partial<UiState>) { ui = { ...ui, ...patch }; uiListeners.forEach(l => l()); }
 export const getUi = () => ui;
 export const useUi = () => useSyncExternalStore(cb => { uiListeners.add(cb); return () => { uiListeners.delete(cb); }; }, () => ui);
 export function go(screen: Screen) { setUi({ screen, back: screen === "home" || screen === "squad" ? screen : ui.screen === "home" || ui.screen === "squad" ? ui.screen : ui.back }); }
-export function showTeam(view: number) { setUi({ view, screen: "squad", back: "squad", inspected: view === ui.view ? ui.inspected : null }); }
+export function showTeam(view: 0 | 1) { setUi({ view, screen: "squad", back: "squad", inspected: view === ui.view ? ui.inspected : null }); }
 /** Abre la ficha de un lugar. `from` es la carta tocada: la ficha sale volando desde ahí. */
 let playerOrigin: DOMRect | null = null;
 export const takePlayerOrigin = () => { const o = playerOrigin; playerOrigin = null; return o; };
@@ -108,11 +107,11 @@ function backendError(error: any): string {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowsToSquads(rows: any[]): Squads {
-  const sq: Squads = { S: emptyTeams(11), subs: emptyTeams(SUBS), coach: [{}, {}, {}, {}], referee: {} };
+  const sq: Squads = { S: emptyTeams(11), subs: emptyTeams(SUBS), coach: [{}, {}], referee: {} };
   for (const r of rows) {
-    if (!r || ![...TEAMS, REF].includes(r.team) || !Number.isInteger(r.pos)) continue;
+    if (!r || ![0, 1, 2].includes(r.team) || !Number.isInteger(r.pos)) continue;
     const p: Player = { n: r.name || "", f: r.photo || "", o: r.owner || "", id: r.player_id || "" };
-    if (r.team === REF) sq.referee = p;
+    if (r.team === 2) sq.referee = p;
     else if (r.pos === COACH) sq.coach[r.team] = p;
     else if (subIndex(r.pos) >= 0) sq.subs[r.team][subIndex(r.pos)] = { ...p, c: !!r.is_captain };
     else if (r.pos >= 0 && r.pos <= 10) sq.S[r.team][r.pos] = { ...p, c: !!r.is_captain };
@@ -203,7 +202,7 @@ async function uploadPhoto(client: SupabaseClient, photo: string) {
 export async function savePlayer(t: number, i: number, target: [number, number], name: string, photo: string, captain: boolean) {
   const client = await requireShared("players");
   if (!isMine(data, data.me, t, i)) throw new Error("Recuperá el acceso con el que cargaste este jugador.");
-  const [t2, i2] = t === REF || i === COACH ? [t, i] : target;
+  const [t2, i2] = t === 2 || i === COACH ? [t, i] : target;
   if (!isMine(data, data.me, t2, i2)) throw new Error("El lugar de destino ya pertenece a otro jugador.");
   const uploaded = await uploadPhoto(client, photo || "");
   const { data: rows, error } = await client.rpc("save_centenario_player", {
@@ -229,8 +228,8 @@ export async function sendChat(author: string, text: string, image?: string) {
   setChat([...data.chat.filter(m => m.id !== saved.id), saved].slice(-CHAT_LIMIT));
   rememberName(author); broadcast("chat_msg", { id: msg.id });
 }
-/** Boleta en armado: los 3 partidos, hasta 3 jugadores por premio (claves de jugador) y fichas. */
-export interface BetDraft { user: string; s0: number; s1: number; m2: Score; m3: Score; chips: number; sel: Partial<Record<StatId, string[]>> }
+/** Boleta en armado: resultado, hasta 3 jugadores por premio (claves de jugador) y fichas. */
+export interface BetDraft { user: string; s0: number; s1: number; chips: number; sel: Partial<Record<StatId, string[]>> }
 export async function saveBet(d: BetDraft) {
   const client = await requireShared("bets");
   const players = allPlayers(data);
@@ -245,7 +244,7 @@ export async function saveBet(d: BetDraft) {
     first[c] = ps[0]?.n || "";
   }
   // Campos sueltos para compatibilidad con boletas y versiones anteriores.
-  const extra = { s0: d.s0, s1: d.s1, m2: d.m2, m3: d.m3, pick: d.s0 > d.s1 ? "0" : d.s0 < d.s1 ? "1" : "emp",
+  const extra = { s0: d.s0, s1: d.s1, pick: d.s0 > d.s1 ? "0" : d.s0 < d.s1 ? "1" : "emp",
     mvp: first.mvp, defender: first.defender, keeper: first.keeper, assist: first.assist, blooper: first.blooper, refs, multi, names };
   const id = data.bets.find(b => b.owner === data.me)?.id || crypto.randomUUID();
   const { data: rows, error } = await client.rpc("save_centenario_bet", {
@@ -298,10 +297,10 @@ export async function adminDeleteMessage(id: string | null) {
 /** Edita o mueve cualquier lugar sin ser su dueño (conserva el dueño original). */
 export async function adminSavePlayer(t: number, i: number, target: [number, number], name: string, photo: string, captain: boolean) {
   const client = await requireShared("players");
-  const [t2, i2] = t === REF || i === COACH ? [t, i] : target;
+  const [t2, i2] = t === 2 || i === COACH ? [t, i] : target;
   const uploaded = await uploadPhoto(client, photo || "");
   const { data: rows, error } = await client.rpc("admin_save_centenario_player", {
-    admin_pass: ADMIN_PASS, source_team: t, source_pos: i, target_team: t2, target_pos: i2, player_name: name, player_photo: uploaded || null, captain: t !== REF && i !== COACH && captain,
+    admin_pass: ADMIN_PASS, source_team: t, source_pos: i, target_team: t2, target_pos: i2, player_name: name, player_photo: uploaded || null, captain: t !== 2 && i !== COACH && captain,
   });
   if (error) throw new Error(backendError(error));
   if (!Array.isArray(rows) || !rows.length) throw new Error("La base no confirmó el cambio. Actualizá los datos y volvé a intentar.");
@@ -329,9 +328,9 @@ export async function rescueBet(): Promise<boolean> {
   }
   const g = (v: unknown) => Math.max(0, Math.min(15, Number(v) || 0));
   const user = String(old.user || "").trim().slice(0, 20) || rememberedName() || "Boleta recuperada";
-  await saveBet({ user, s0: g(old.s0), s1: g(old.s1), m2: [0, 0], m3: [0, 0], chips: [100, 250, 500, 1000].includes(old.amount) ? old.amount : 500, sel });
+  await saveBet({ user, s0: g(old.s0), s1: g(old.s1), chips: [100, 250, 500, 1000].includes(old.amount) ? old.amount : 500, sel });
   done();
-  notifyUser("Recuperamos tu boleta. Entrá a Apuestas y completá el 2° y el 3° partido.");
+  notifyUser("Recuperamos tu boleta del Prode. Podés revisarla en Apuestas.");
   return true;
 }
 
