@@ -11,10 +11,10 @@ alter table public.players add column if not exists owner text;
 alter table public.players add column if not exists is_captain boolean default false;
 alter table public.players add column if not exists player_id uuid;
 alter table public.players drop constraint if exists players_team_check;
-alter table public.players add constraint players_team_check check (team in (0,1,2,3));
+alter table public.players add constraint players_team_check check (team in (0,1,2));
 alter table public.players drop constraint if exists players_pos_check;
 alter table public.players add constraint players_pos_check check (pos between 0 and 18 and (team <> 2 or pos = 0));
--- Triangular: equipos 0, 1 y 3 (el 2 es el árbitro). pos 0-10 titulares, 11-15 y 17-18 suplentes (7), 16 = DT.
+-- pos 16 = director técnico de cada equipo; 11-15 y 17-18 = suplentes (7).
 alter table public.players drop constraint if exists players_name_check;
 alter table public.players add constraint players_name_check check (char_length(name) <= 20);
 
@@ -23,7 +23,7 @@ alter table public.players add constraint players_name_check check (char_length(
 drop trigger if exists t_owner on public.players;
 update public.players set player_id = gen_random_uuid() where name <> '' and player_id is null;
 insert into public.players (team,pos)
-select t,p from (values (0),(1),(3)) tt(t) cross join generate_series(0,18) pp(p)
+select t,p from generate_series(0,1) t cross join generate_series(0,18) p
 on conflict do nothing;
 insert into public.players (team,pos) values (2,0) on conflict do nothing;
 
@@ -36,15 +36,13 @@ create table if not exists public.bets (
 create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   author text not null check (char_length(author) <= 30),
-  team integer check (team in (0,1,2,3)), photo text,
+  team integer check (team in (0,1,2)), photo text,
   text text not null check (char_length(text) <= 280),
   created_at timestamptz default now(), owner text
 );
 
 -- Fotos en los comentarios (URL pública del bucket "fotos").
 alter table public.chat_messages add column if not exists image text;
-alter table public.chat_messages drop constraint if exists chat_messages_team_check;
-alter table public.chat_messages add constraint chat_messages_team_check check (team in (0,1,2,3));
 alter table public.chat_messages drop constraint if exists chat_messages_image_check;
 alter table public.chat_messages add constraint chat_messages_image_check check (image is null or (char_length(image) <= 2048 and image ~ '^https://'));
 

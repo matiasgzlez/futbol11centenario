@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatRelativeTime, MATCH_MIN, PN, POS, subIndex, subPos, teamAvg, teamName, teamNo, V, COACH, type ChatMsg } from "../lib/game";
+import { formatRelativeTime, PN, POS, teamAvg, V, COACH, subIndex, subPos, type ChatMsg } from "../lib/game";
 import { go, openPlayer, useData, useUi } from "../lib/store";
 import { Avatar, FutCard } from "./FutCard";
 
@@ -20,7 +20,7 @@ export function Squad() {
   return <section className={`screen squad${ui.screen === "squad" ? " active" : ""}`} id="plantilla" data-team={t} aria-labelledby="team-name">
     <Notes />
     <div className="pitch-wrap">
-      <div id="pitch" key={`${t}-${deal}`} className={`team-${t} intro`} role="group" aria-label={`Formación del ${teamName(t)}`}>
+      <div id="pitch" key={`${t}-${deal}`} className={`team-${t} intro`} role="group" aria-label={`Formación del Equipo ${t + 1}`}>
         <div className="pitch-plane">
           {["inset:0", "left:0;right:0;top:16%;border-width:2px 0 0", "left:50%;top:16%;width:24%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%)",
             "left:21%;right:21%;bottom:0;height:19%;border-bottom:0", "left:37%;right:37%;bottom:0;height:7%;border-bottom:0",
@@ -29,7 +29,7 @@ export function Squad() {
             const own = !!p.n && !!data.me && p.o === data.me;
             return <div key={i} className={`p ${p.n ? "occupied" : "empty"}${own ? " mine" : ""}${open === i ? " opened" : ""}`} data-slot={`${t}_${i}`}
               style={{ left: `${V[i][0]}%`, top: `${remapY(V[i][1])}%`, "--i": i } as React.CSSProperties}
-              tabIndex={0} role="button" aria-label={`${teamName(t)}, ${PN[i]}: ${p.n || "lugar libre"}`}
+              tabIndex={0} role="button" aria-label={`Equipo ${t + 1}, ${PN[i]}: ${p.n || "lugar libre"}`}
               onClick={e => pick(t, i, e.currentTarget)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(t, i, e.currentTarget); } }}>
               <FutCard t={t} i={i} compact />
             </div>;
@@ -40,45 +40,31 @@ export function Squad() {
     </div>
     <div className="bench-strip" id="bench-section" role="group" aria-label="Suplentes">
       <span className="strip-lbl">Suplentes</span>
-      <div className="bench-slots" id={`bench-t${t}`}>
-        {(data.subs[t] || []).map((_, k) => <BenchSlot key={k} t={t} i={subPos(k)} opened={open === subPos(k)} />)}
-      </div>
+      {[0, 1].map(team => <div key={team} className="bench-slots" id={`bench-t${team}`}>
+        {data.subs[team].map((_, k) => <BenchSlot key={k} t={team} i={subPos(k)} empty={`Sup ${k + 1}`} opened={open === subPos(k) && team === t} />)}
+      </div>)}
     </div>
-    <aside className="team-panel" aria-label={teamName(t)}>
-      <div className="team-id"><span className={`team-crest t${t}`} aria-hidden="true"><svg viewBox="0 0 40 46"><path d="M20 1 38 7v16c0 11-8 18-18 22C10 41 2 34 2 23V7Z" /></svg><b>{teamNo(t)}</b></span>
-        <h2 id="team-name">{teamName(t)}</h2></div>
+    <aside className="team-panel" aria-label={`Equipo ${t + 1}`}>
+      <div className="team-id"><span className={`team-crest t${t}`} aria-hidden="true"><svg viewBox="0 0 40 46"><path d="M20 1 38 7v16c0 11-8 18-18 22C10 41 2 34 2 23V7Z" /></svg><b>{t + 1}</b></span>
+        <h2 id="team-name">Equipo {t + 1}</h2></div>
       <div className="team-rating">
         <b id="hud-avg">{avg || "–"}</b>
         <span><span className="team-stars" aria-label={`${stars} de 5 estrellas`}>{Array.from({ length: 5 }, (_, k) => <i key={k} className={k < stars ? "on" : ""} />)}</span>Media del equipo</span>
       </div>
       <p className="team-count"><b id="hud-count">{count}/11</b> titulares</p>
-      <ul className="team-fixture" aria-label="Partidos del equipo">
-        {(t === 3 ? ["2° · vs ganador del 1°", "3° · vs perdedor del 1°"] : [`1° · vs ${teamName(1 - t)}`, "2° o 3° · vs Equipo 3"]).map(x => <li key={x}>{x}</li>)}
-        <li className="tf-min">{MATCH_MIN}' cada partido</li>
-      </ul>
-      <div className="coach-box"><span className="coach-lbl">Director técnico</span><div id="coach-slot"><CoachSlot t={t} opened={open === COACH} /></div></div>
+      <div className="coach-box"><span className="coach-lbl">Director técnico</span><div id="coach-slot"><BenchSlot t={t} i={COACH} empty="Asignar DT" opened={open === COACH} /></div></div>
     </aside>
   </section>;
 }
 const styleOf = (css: string) => Object.fromEntries(css.split(";").filter(Boolean).map(r => { const [k, ...v] = r.split(":"); return [k.trim().replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v.join(":").trim()]; }));
 
-function BenchSlot({ t, i, opened }: { t: number; i: number; opened: boolean }) {
+function BenchSlot({ t, i, empty, opened }: { t: number; i: number; empty: string; opened: boolean }) {
   const data = useData();
-  const p = data.subs[t]?.[subIndex(i)] || {};
+  const p = i === COACH ? data.coach[t] || {} : data.subs[t][subIndex(i)] || {};
   return <button type="button" className={`b-slot${opened ? " opened" : ""}`} data-slot={`${t}_${i}`}
-    aria-label={`${teamName(t)}, suplente ${subIndex(i) + 1}: ${p.n || "lugar libre"}`}
+    aria-label={`${i === COACH ? `Equipo ${t + 1}, director técnico` : `Equipo ${t + 1}, suplente ${subIndex(i) + 1}`}: ${p.n || "lugar libre"}`}
     onClick={e => pick(t, i, e.currentTarget)}>
-    <FutCard t={t} i={i} compact /><div className={`b-slot-nm${p.n ? "" : " e"}`}>{p.n || `Sup ${subIndex(i) + 1}`}</div>
-  </button>;
-}
-
-function CoachSlot({ t, opened }: { t: number; opened: boolean }) {
-  const data = useData();
-  const p = data.coach[t] || {};
-  return <button type="button" className={`b-slot${opened ? " opened" : ""}`} data-slot={`${t}_${COACH}`}
-    aria-label={`${teamName(t)}, director técnico: ${p.n || "lugar libre"}`}
-    onClick={e => pick(t, COACH, e.currentTarget)}>
-    <FutCard t={t} i={COACH} compact />{!p.n && <div className="b-slot-nm e">Asignar DT</div>}
+    <FutCard t={t} i={i} compact />{(!p.n || i !== COACH) && <div className={`b-slot-nm${p.n ? "" : " e"}`}>{p.n || empty}</div>}
   </button>;
 }
 

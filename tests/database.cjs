@@ -22,33 +22,33 @@ async function runDatabaseTests(){
     assert.equal((await db.query('select player_id from players where team=1 and pos=9')).rows[0].player_id,original.player_id);
     await player(1,1,'Otro capitán',{captain:true});
     assert.equal((await db.query('select count(*)::int as n from players where team=1 and is_captain')).rows[0].n,1);
-    await player(2,0,'Árbitro');
+    await player(0,11,'Suplente');await player(2,0,'Árbitro');
     await player(0,16,'El Profe');
     assert.equal((await db.query('select name from players where team=0 and pos=16')).rows[0].name,'El Profe','Coach slot exists');
     await assert.rejects(()=>player(0,16,'El Profe',{target_team:0,target_pos:5}),/técnico/);
-    // Triangular con suplentes: el Equipo 3 (team=3) tiene 11 titulares, 7 suplentes y DT.
-    await player(3,9,'Nueve del 3',{captain:true});
-    await player(3,9,'Nueve del 3',{target_team:0,target_pos:10});
-    assert.equal((await db.query('select name from players where team=0 and pos=10')).rows[0].name,'Nueve del 3','Moves from team 3 to team 1');
-    await player(3,16,'DT del 3');
-    await player(3,18,'Séptimo del 3');
-    await player(3,18,'Séptimo del 3',{target_team:3,target_pos:0});
-    assert.equal((await db.query('select name from players where team=3 and pos=0')).rows[0].name,'Séptimo del 3','Sub 7 of team 3 moves to the pitch');
-    // Restauración desde la base sin suplentes: vuelve el banco y se reponen los borrados sin pisar a nadie.
-    const fs=require('node:fs'),path=require('node:path'),restore=fs.readFileSync(path.join(__dirname,'..','supabase_suplentes_3_equipos.sql'),'utf8');
-    await db.exec(`alter table players drop constraint players_pos_check;
-      delete from players where pos not between 0 and 10 and pos<>16;
-      update players set is_captain=false where team=0;
-      alter table players add constraint players_pos_check check ((pos between 0 and 10 or pos=16) and (team<>2 or pos=0));`);
-    await db.exec(restore);
-    await db.exec(restore);
-    const teams=(await db.query('select team,count(*)::int as n from players group by team order by team')).rows;
-    assert.deepEqual(teams.map(r=>[r.team,r.n]),[[0,19],[1,19],[2,1],[3,19]],'Three teams with 7 subs, and the referee');
-    const restored=(await db.query("select team,pos,name,is_captain from players where team in (0,1) and pos between 11 and 18 and pos<>16 and name<>'' order by team,pos")).rows;
-    assert.deepEqual(restored.map(r=>r.name),['gasti','Martín M M','Nicolás Tagliafico','Emilicake','Yamil','Matta','Pablito Nazario'],'Deleted subs are back');
-    assert.equal(restored[0].is_captain,true,'gasti is captain again');
-    assert.equal((await db.query("select owner from players where team=1 and pos=12")).rows[0].owner.slice(0,8),'30a1747c','Owner recovered from the photo folder');
-    await backend.asOwner(tokenA,d=>d.query("insert into chat_messages(author,team,text) values('Del 3',3,'hola')"));
+    // Banco de 7: las posiciones 17 y 18 existen y se puede pasar de ahí a la cancha.
+    // Estado de producción con el triangular (Equipo 3 = team 3): supabase_dos_equipos.sql lo saca.
+    const dosEquipos=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','supabase_dos_equipos.sql'),'utf8');
+    await db.exec(`alter table players drop constraint players_team_check;alter table players add constraint players_team_check check (team in (0,1,2,3));
+      insert into players(team,pos) select 3,p from generate_series(0,18) p on conflict do nothing;
+      alter table chat_messages drop constraint if exists chat_messages_team_check;alter table chat_messages add constraint chat_messages_team_check check (team in (0,1,2,3));
+      begin;select set_config('request.headers','{"x-owner":"token-del-equipo-tres"}',true);insert into chat_messages(author,team,text) values ('Del 3',3,'hola');commit;
+      update players set name='Anotado en el 3' where team=3 and pos=4`);
+    await assert.rejects(()=>db.exec(dosEquipos),/Equipo 3/,'Does not delete anyone registered in team 3');
+    await db.exec("rollback");
+    assert.equal((await db.query('select count(*)::int as n from players where team=3')).rows[0].n,19,'Nothing deleted when it refuses');
+    await db.query("update players set name='' where team=3");
+    const betsBefore=(await db.query('select count(*)::int as n from bets')).rows[0].n;
+    await db.exec(dosEquipos);await db.exec(dosEquipos);
+    assert.equal((await db.query('select count(*)::int as n from players where team=3')).rows[0].n,0,'Team 3 removed');
+    assert.equal((await db.query("select count(*)::int as n from chat_messages where author='Del 3' and team is null")).rows[0].n,1,'Team 3 comments kept');
+    assert.equal((await db.query('select count(*)::int as n from bets')).rows[0].n,betsBefore,'Bets kept');
+    await assert.rejects(()=>db.query('insert into players(team,pos) values (3,0)'),/players_team_check/);
+    assert.equal((await db.query("select count(*)::int as n from players where team in (0,1) and pos between 11 and 18 and pos<>16")).rows[0].n,14,'Seven subs per team');
+    await player(1,18,'Séptimo');
+    await player(1,18,'Séptimo',{target_team:1,target_pos:10});
+    assert.equal((await db.query('select name from players where team=1 and pos=10')).rows[0].name,'Séptimo','Sub 7 moves to the pitch');
+    assert.equal((await db.query('select name from players where team=1 and pos=18')).rows[0].name,'','Sub 7 slot released');
     await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query("update players set name='intruso' where team=2 and pos=0")),/permission denied/);
     // Simular lugares antiguos sin propietario: el primer guardado los reclama.
     await db.query("update players set name='Sin acceso',owner=null where team=0 and pos=3");

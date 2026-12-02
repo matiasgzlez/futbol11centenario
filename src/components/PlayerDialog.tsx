@@ -1,6 +1,6 @@
 import { squarePhoto } from "../lib/photo";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cardInfo, getSlot, isMine, PN, safePhoto, COACH, REF, SUBS, subPos, TEAMS, teamDot, teamName, teamNo } from "../lib/game";
+import { cardInfo, getSlot, isMine, PN, safePhoto, COACH, SUBS, subPos } from "../lib/game";
 import { getUi, go, notifyUser, savePlayer, setUi, takePlayerOrigin, useData, useUi } from "../lib/store";
 import { CardView } from "./FutCard";
 
@@ -71,8 +71,8 @@ export function PlayerDialog() {
   const [t, i] = slot, p = getSlot(data, t, i), mine = isMine(data, data.me, t, i);
   const editing = mode === "edit" && mine;
   const info = cardInfo(data, data.bets, t, i, (editing ? name.trim() : p.n) || "x");
-  const fixed = t === REF || i === COACH;
-  const role = t === REF ? "Árbitro" : i === COACH ? "Director técnico" : i >= 11 ? "Suplente" : PN[i];
+  const fixed = t === 2 || i === COACH;
+  const role = t === 2 ? "Árbitro" : i === COACH ? "Director técnico" : i >= 11 ? "Suplente" : PN[i];
   const shown = safePhoto(editing ? photo : p.f);
   const shownName = (editing ? name.trim() : p.n) || "Tu nombre";
 
@@ -93,9 +93,9 @@ export function PlayerDialog() {
       setUi({ player: null }); notifyUser("Jugador guardado para todos.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const options = TEAMS.flatMap(k => [
-    { label: `${teamName(k)} - Titulares`, items: PN.map((n, j) => ({ v: `${k}_${j}`, text: `Eq ${teamNo(k)} · ${n}${data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}`, dis: !isMine(data, data.me, k, j) })) },
-    { label: `${teamName(k)} - Suplentes`, items: Array.from({ length: SUBS }, (_, s) => ({ v: `${k}_${subPos(s)}`, text: `Eq ${teamNo(k)} · Suplente ${s + 1}${data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}`, dis: !isMine(data, data.me, k, subPos(s)) })) },
+  const options = [0, 1].flatMap(k => [
+    { label: `Equipo ${k + 1} - Titulares`, items: PN.map((n, j) => ({ v: `${k}_${j}`, text: `Eq ${k + 1} · ${n}${data.S[k][j].n ? ` (${data.S[k][j].n})` : ""}`, dis: !isMine(data, data.me, k, j) })) },
+    { label: `Equipo ${k + 1} - Suplentes`, items: Array.from({ length: SUBS }, (_, s) => ({ v: `${k}_${subPos(s)}`, text: `Eq ${k + 1} · Suplente ${s + 1}${data.subs[k][s].n ? ` (${data.subs[k][s].n})` : ""}`, dis: !isMine(data, data.me, k, subPos(s)) })) },
   ]);
   const rows: [string, string, number][] = [["GOL", "Goleador", info.b.goals], ["MVP", "Figura", info.b.mvp], ["DEF", "Muralla", info.b.defender], ["ATJ", "Arquero", info.b.keeper], ["ASI", "Asistencia", info.b.assist], ["TAR", "Amarilla", info.b.cards], ["ASD", "Paga el asado", info.b.bloopers]];
   const max = Math.max(1, ...rows.map(r => r[2]));
@@ -120,7 +120,7 @@ export function PlayerDialog() {
 
       <div className="pm-info" key={key}>
         <button type="button" className="btn-close pm-close" id="cls" aria-label="Cerrar" onClick={closePlayer}>✕</button>
-        <p className="pm-kicker"><i className={`team-dot ${t === REF ? "ref" : teamDot(t)}`} />{t === REF ? "Partido" : teamName(t)} · {role}</p>
+        <p className="pm-kicker"><i className={`team-dot ${t ? "red" : "blue"}`} />Equipo {t + 1} · {role}</p>
         {!editing ? <>
           <h2 id="pm-title" className="pm-name">{p.n || "Lugar libre"}</h2>
           <div className="pm-tags">{p.c && !fixed && <span className="pm-tag cap">Capitán</span>}{mine && p.n && <span className="pm-tag me">Tu carta</span>}{!mine && <span className="pm-tag">Solo quien la cargó puede editarla</span>}</div>

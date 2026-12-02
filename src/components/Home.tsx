@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { allPlayers, MATCH_MIN, TEAMS, topPlayers, V } from "../lib/game";
+import { allPlayers, topPlayers, V } from "../lib/game";
 import { go, openPlayer, showTeam, useData, useUi } from "../lib/store";
 import { Avatar, CardView, FutCard } from "./FutCard";
 import { useDialog } from "./PlayerDialog";
@@ -22,7 +22,6 @@ export function Home() {
         <p className="home-title">El partido<br />del año</p>
         <div className="home-meta">
           <span className="meta-date"><b>Sábado 5/12</b> · <b>17 hs</b></span>
-          <span className="meta-format" title="1° Equipo 1 vs Equipo 2 · 2° ganador vs Equipo 3 · 3° perdedor vs Equipo 3"><b>Triangular</b> · 3 equipos · {MATCH_MIN}' por partido</span>
           <a className="meta-place" href={MAPS} target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.6" /></svg>
             <span>Estadio Centenario<small>Cómo llegar</small></span>
@@ -36,7 +35,7 @@ export function Home() {
         {top.length ? top.map((x, r) => <button key={`${x.t}_${x.i}_${x.p.n}`} type="button" className="fan-card" data-fan={`${x.t}_${x.i}`}
           style={{ "--off": off(r), "--abs": Math.abs(off(r)), "--r": r } as React.CSSProperties}
           aria-label={`${x.p.n}, media ${x.ovr}`}
-          onClick={e => { showTeam(x.t); openPlayer(x.t, x.i, e.currentTarget.querySelector(".fut")?.getBoundingClientRect()); }}>
+          onClick={e => { showTeam(x.t as 0 | 1); openPlayer(x.t, x.i, e.currentTarget.querySelector(".fut")?.getBoundingClientRect()); }}>
           <FutCard t={x.t} i={x.i} />
         </button>)
           : [0, -1, 1, -2, 2].map((o, r) => <div key={r} className="fan-card ghost" style={{ "--off": o, "--abs": Math.abs(o), "--r": r } as React.CSSProperties}>
@@ -55,7 +54,7 @@ function TeamsBoard({ onOpen }: { onOpen: () => void }) {
   const data = useData();
   const players = allPlayers(data);
   const faces = [...players.filter(p => p.f), ...players.filter(p => !p.f)].slice(0, 7);
-  const free = TEAMS.length * 11 - data.S.flat().filter(p => p.n).length;
+  const free = 22 - data.S.flat().filter(p => p.n).length;
   return <button type="button" className="tile-board" id="tile-teams" onClick={onOpen}>
     <span className="board-left">
       <span className="tile-faces" aria-hidden="true">
@@ -85,7 +84,7 @@ function BetTicket({ onOpen }: { onOpen: () => void }) {
     <span className="ticket-paper">
       <span className="tile-copy"><b>Apuestas</b><em>{data.bets.length ? `${data.bets.length} ${data.bets.length === 1 ? "boleta jugada" : "boletas jugadas"}` : "Todavía nadie jugó"}</em></span>
       <span className="ticket-fav" aria-label={fav ? `Lo más votado: ${fav[0]} a ${fav[1]}` : "Sin votos"}>
-        <small>{fav ? "1° partido · lo más votado" : "1° partido · tu pronóstico"}</small>
+        <small>{fav ? "Lo más votado" : "Tu pronóstico"}</small>
         <span><i>Eq 1</i><b>{fav ? fav[0] : "?"}</b><span className="dash">–</span><b>{fav ? fav[1] : "?"}</b><i>Eq 2</i></span>
       </span>
       <span className="ticket-stamp" aria-hidden="true">{mine ? "Editar" : "Jugar"}</span>
