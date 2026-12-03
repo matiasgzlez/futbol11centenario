@@ -239,6 +239,21 @@ begin
   return true;
 end $$;
 
+-- El admin ve todos los comentarios (para moderarlos) aunque no tenga lugar en un equipo.
+-- Valida la misma contraseña que admin_delete_chat_message.
+create or replace function public.admin_list_chat_messages(admin_pass text, max_rows integer default 500)
+returns setof public.chat_messages
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if admin_pass is distinct from 'centenarioutn412' then
+    raise exception 'Contraseña de administrador incorrecta';
+  end if;
+  return query select * from public.chat_messages
+    order by created_at desc limit least(greatest(coalesce(max_rows,500),1),500);
+end $$;
+revoke all on function public.admin_list_chat_messages(text,integer) from public;
+grant execute on function public.admin_list_chat_messages(text,integer) to anon;
+
 revoke all on function public._apply_centenario_player_change(text,boolean,integer,integer,integer,integer,text,text,boolean) from public;
 revoke all on function public.save_centenario_player(integer,integer,integer,integer,text,text,boolean) from public;
 revoke all on function public.admin_save_centenario_player(text,integer,integer,integer,integer,text,text,boolean) from public;

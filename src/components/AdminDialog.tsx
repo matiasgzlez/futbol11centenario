@@ -1,6 +1,6 @@
 import { squarePhoto } from "../lib/photo";
 import { useRef, useState } from "react";
-import { formatRelativeTime, getSlot, isSquadMember, PN, safePhoto, COACH, SUBS, subIndex, subPos } from "../lib/game";
+import { formatRelativeTime, getSlot, PN, safePhoto, COACH, SUBS, subIndex, subPos } from "../lib/game";
 import { adminDeleteMessage, adminLogin, adminLogout, adminSavePlayer, isAdmin, notifyUser, useData, useUi } from "../lib/store";
 import { useDialog } from "./PlayerDialog";
 
@@ -47,7 +47,7 @@ export function AdminDialog({ open, onClose }: { open: boolean; onClose: () => v
           <div className="admin-msg-info"><b>{m.author}</b> <small>{formatRelativeTime(m.time)}</small><p>{m.text}</p></div>
           <button type="button" className="btn-msg-del" onClick={() => void del(m.id)}>Borrar</button>
         </div>)}
-        {!data.chat.length && <p className="form-help">{isSquadMember(data, data.me) ? "No hay comentarios." : "Los comentarios solo se ven desde un navegador con un lugar en el Equipo 1 o 2. Anotate en un equipo desde este navegador para moderarlos."}</p>}
+        {!data.chat.length && <p className="form-help">No hay comentarios.</p>}
       </div> : editing ? <AdminEdit slot={editing} onDone={text => { setEditing(null); if (text) { setMsg({ text, ok: true }); notifyUser(text); } }} />
         : <div className="admin-list admin-players">{SLOTS.filter(([t, i]) => !q || (getSlot(data, t, i).n || "").toLowerCase().includes(q)).map(([t, i]) => {
           const p = getSlot(data, t, i), f = safePhoto(p.f);

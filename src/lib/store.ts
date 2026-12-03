@@ -142,7 +142,10 @@ export async function sync(): Promise<void> {
     const revision = stateRevision;
     const requests = await Promise.allSettled([
       client.from("players").select("*"),
-      client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
+      // El admin lee todos por RPC; el resto, con la política "chat leer" (solo el plantel).
+      isAdmin()
+        ? client.rpc("admin_list_chat_messages", { admin_pass: ADMIN_PASS, max_rows: CHAT_LIMIT })
+        : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
       client.from("bets").select("*").order("created_at", { ascending: false }),
     ]);
     const tables: Table[] = ["players", "chat_messages", "bets"];
@@ -286,9 +289,10 @@ export const isAdmin = () => { try { return sessionStorage.getItem("f11_admin") 
 export function adminLogin(user: string, pass: string) {
   if (user.trim() !== ADMIN_USER || pass.trim() !== ADMIN_PASS) return false;
   try { sessionStorage.setItem("f11_admin", "true"); } catch { /* */ }
-  setUi({}); return true;
+  setUi({}); void sync(); return true;
 }
-export function adminLogout() { try { sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); }
+// Al salir se vuelve a leer: si este navegador no es del plantel, los comentarios desaparecen.
+export function adminLogout() { try { sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); void sync(); }
 /** Borra un mensaje (o todos con `null`). */
 export async function adminDeleteMessage(id: string | null) {
   const client = await requireShared("chat_messages");

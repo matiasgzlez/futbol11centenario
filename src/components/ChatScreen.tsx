@@ -1,7 +1,7 @@
 import { chatPhoto } from "../lib/photo";
 import { useEffect, useRef, useState } from "react";
 import { formatRelativeTime, isSquadMember, safePhoto } from "../lib/game";
-import { getData, go, rememberedName, sendChat, showTeam, useData, useUi } from "../lib/store";
+import { adminDeleteMessage, getData, go, isAdmin, notifyUser, rememberedName, sendChat, showTeam, useData, useUi } from "../lib/store";
 import { Avatar } from "./FutCard";
 
 const EMOJIS = ["⚽", "🔥", "🥅", "🧤", "🏆", "🍻", "🟨", "🟥", "👏", "😂", "🥩", "💪"];
@@ -13,7 +13,11 @@ const hhmm = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString("es-AR", { h
 export function ChatScreen() {
   const data = useData(), ui = useUi();
   const active = ui.screen === "chat";
-  const member = isSquadMember(data, data.me);
+  const member = isSquadMember(data, data.me), admin = isAdmin();
+  const remove = async (id: string) => {
+    if (!confirm("¿Borrar este comentario?")) return;
+    try { await adminDeleteMessage(id); notifyUser("Comentario borrado."); } catch (e) { setError((e as Error).message); }
+  };
   const [name, setName] = useState(""), [editingName, setEditingName] = useState(false);
   const [msg, setMsg] = useState(""), [image, setImage] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false), [emojis, setEmojis] = useState(false);
   const feed = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), file = useRef<HTMLInputElement>(null);
@@ -39,10 +43,10 @@ export function ChatScreen() {
 
   return <section className={`screen screen-dlg chat-screen wa${active ? " active" : ""}`} id="dlg-chat" aria-labelledby="chat-title">
     <div className="modal-hdr wa-hdr">
-      <div className="wa-hdr-id"><span className="wa-group-av" aria-hidden="true">⚽</span><div><h3 id="chat-title">La tribuna</h3><small>{member ? <><i className="live" />{data.chat.length} comentarios</> : "Solo para el plantel"}</small></div></div>
+      <div className="wa-hdr-id"><span className="wa-group-av" aria-hidden="true">⚽</span><div><h3 id="chat-title">La tribuna</h3><small>{member || admin ? <><i className="live" />{data.chat.length} comentarios{admin && !member ? " · modo admin" : ""}</> : "Solo para el plantel"}</small></div></div>
       <button type="button" className="btn-close" id="chat-cls" aria-label="Cerrar" onClick={() => go(ui.back)}>✕</button>
     </div>
-    {!member ? <div className="chat-scroll wa-wall" id="chat-feed">
+    {!member && !admin ? <div className="chat-scroll wa-wall" id="chat-feed">
       <div className="chat-empty" id="chat-locked"><b>Tribuna del plantel</b>Los comentarios son solo para jugadores y DT anotados en el Equipo 1 o el Equipo 2. Anotate en un equipo desde este navegador para verlos.
         <button type="button" className="cta primary" onClick={() => showTeam(0)}>Ver los equipos</button></div>
     </div> : <>
@@ -56,12 +60,13 @@ export function ChatScreen() {
             {first && <svg className="wa-tail" viewBox="0 0 8 13" aria-hidden="true"><path d={mine ? "M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z" : "M1.533 3.568 8 12.193V1H2.812C1.042 1 .474 2.156 1.533 3.568z"} /></svg>}
             {first && !mine && <span className="chat-item-user" style={{ color: teamColor(m.team) }}>{m.author}<em>{m.team === 0 ? " · Equipo 1" : m.team === 1 ? " · Equipo 2" : ""}</em></span>}
             {img && <a className="chat-img" href={img} target="_blank" rel="noopener"><img src={img} alt={`Foto de ${m.author}`} loading="lazy" /></a>}
+            {admin && <button type="button" className="chat-item-del" aria-label={`Borrar el comentario de ${m.author}`} onClick={() => void remove(m.id)}>✕</button>}
             <span className="chat-item-line">{!(img && m.text === "📷 Foto") && <span className="chat-item-text">{m.text}</span>}<time className="chat-item-time" title={formatRelativeTime(m.time)}>{hhmm(m.time)}{mine && <span className="wa-ticks" aria-label="Enviado">✓✓</span>}</time></span>
           </div>
         </div>;
       })}
     </div>
-    <div className="chat-compose wa-compose">
+    {member ? <div className="chat-compose wa-compose">
       {emojis && <div className="chat-emojis">{EMOJIS.map(e => <button key={e} type="button" onClick={() => { setMsg(v => v + e); input.current?.focus(); }}>{e}</button>)}</div>}
       {image && <div className="wa-preview"><img src={image} alt="Foto para enviar" /><button type="button" aria-label="Quitar foto" onClick={() => setImage("")}>✕</button></div>}
       <p id="chat-feedback" className="form-feedback" role="alert">{error}</p>
@@ -76,7 +81,7 @@ export function ChatScreen() {
         <button className="wa-send" id="chat-send" type="button" disabled={busy} aria-label="Enviar" onClick={() => void send()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" /></svg></button>
       </div>
-    </div>
+    </div> : <div className="chat-compose wa-compose"><p id="chat-feedback" className="form-feedback" role="alert">{error}</p><p className="form-help" id="chat-admin-note">Modo admin: podés leer y borrar. Para comentar, anotate en un equipo.</p></div>}
     </>}
   </section>;
 }

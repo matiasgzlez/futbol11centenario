@@ -33,6 +33,8 @@ Los equipos y el Prode (ver y apostar) son públicos. La tribuna de comentarios 
 
 Al anotarse en un equipo, los comentarios aparecen en la siguiente sincronización; si el lugar se libera, dejan de verse.
 
+El admin (panel con candado) ve todos los comentarios aunque no tenga lugar, y los puede borrar desde el panel o desde la tribuna (✕ en cada mensaje). La lectura va por `admin_list_chat_messages`, que valida la contraseña de admin igual que `admin_delete_chat_message`. Sin lugar en un equipo, el admin no puede comentar.
+
 ## Editar desde otro celular
 
 La pantalla **Mi acceso** (copiar el código privado y recuperarlo en otro navegador) se quitó en el rediseño; está pendiente decidir si vuelve. Mientras tanto, cada lugar y cada boleta solo se pueden editar desde el navegador con el que se cargaron. Si alguien perdió ese navegador, el administrador debe liberar el lugar desde Supabase después de verificar con la persona.

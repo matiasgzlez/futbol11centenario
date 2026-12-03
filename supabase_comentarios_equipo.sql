@@ -2,6 +2,7 @@
 -- suplente o DT en el Equipo 1 o el Equipo 2. Ejecutar una vez en el SQL Editor de Supabase.
 -- Se puede volver a ejecutar. No toca jugadores, boletas ni comentarios.
 --
+-- El admin los ve y los borra con su contraseña (admin_list_chat_messages / admin_delete_chat_message).
 -- El resto sigue público: ver equipos, ver boletas y apostar en el Prode.
 -- La identidad es la misma de siempre: el token del navegador que viaja en el header x-owner
 -- y que la base compara (hasheado) con players.owner.
@@ -30,6 +31,21 @@ create policy "chat leer" on public.chat_messages for select to anon
 drop policy if exists "chat insertar" on public.chat_messages;
 create policy "chat insertar" on public.chat_messages for insert to anon
   with check (owner = public.centenario_owner() and (select public.centenario_es_del_plantel()));
+
+-- El admin ve todos los comentarios (para moderarlos) aunque no tenga lugar en un equipo.
+-- Valida la misma contraseña que admin_delete_chat_message.
+create or replace function public.admin_list_chat_messages(admin_pass text, max_rows integer default 500)
+returns setof public.chat_messages
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if admin_pass is distinct from 'centenarioutn412' then
+    raise exception 'Contraseña de administrador incorrecta';
+  end if;
+  return query select * from public.chat_messages
+    order by created_at desc limit least(greatest(coalesce(max_rows,500),1),500);
+end $$;
+revoke all on function public.admin_list_chat_messages(text,integer) from public;
+grant execute on function public.admin_list_chat_messages(text,integer) to anon;
 
 notify pgrst, 'reload schema';
 commit;

@@ -81,6 +81,9 @@ async function runDatabaseTests(){
     const readChat=token=>backend.asOwner(token,d=>d.query('select * from chat_messages')).then(r=>r.rows.length);
     assert.equal(await readChat(tokenA),1,'Squad member reads comments');
     assert.equal(await readChat(tokenB),0,'Public cannot read comments');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,1,'Admin reads comments without a slot');
+    await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
+    await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:null},tokenB),/Contraseña de administrador incorrecta/);
     assert.equal(await readChat(''),0,'Invalid token reads nothing, without error');
     await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query("insert into chat_messages(author,text) values('Colado','hola')")),/row-level security/,'Public cannot comment');
     const tokenRef=crypto.randomUUID();
@@ -92,6 +95,7 @@ async function runDatabaseTests(){
     await backend.asOwner(tokenDT,d=>d.query("insert into chat_messages(author,text) values('DT B','vamos')"));
     await db.exec(backend.migration);
     assert.equal(await readChat(tokenB),0,'Re-running the repair keeps comments private');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,2,'Repair keeps the admin read');
     await db.query("delete from chat_messages where author='DT B'");
     await assert.rejects(()=>rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
     await rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'centenarioutn412'},tokenB);
