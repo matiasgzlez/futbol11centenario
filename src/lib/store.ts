@@ -154,7 +154,7 @@ export async function sync(): Promise<void> {
       table === "players" ? client.from("players").select("*")
       : table === "bets" ? client.from("bets").select("*").order("created_at", { ascending: false })
       // El admin lee todos por RPC; el plantel, con la política "chat leer".
-      : isAdmin() ? client.rpc("admin_list_chat_messages", { admin_pass: ADMIN_PASS, max_rows: CHAT_LIMIT })
+      : isAdmin() ? client.rpc("admin_list_chat_messages", { admin_pass: adminPass(), max_rows: CHAT_LIMIT })
       : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT)));
     const failures: Table[] = [];
     // Una respuesta iniciada antes de un guardado no debe deshacerlo en pantalla.
@@ -295,20 +295,29 @@ export async function deleteBet(id: string) {
 export const slotOf = (t: number, i: number) => getSlot(data, t, i);
 
 // ---------- Administración ----------
-// Misma clave que valida Supabase (admin_save_centenario_player / admin_delete_chat_message).
-const ADMIN_USER = "centenarioutn412", ADMIN_PASS = "centenarioutn412";
-export const isAdmin = () => { try { return sessionStorage.getItem("f11_admin") === "true"; } catch { return false; } };
-export function adminLogin(user: string, pass: string) {
-  if (user.trim() !== ADMIN_USER || pass.trim() !== ADMIN_PASS) return false;
-  try { sessionStorage.setItem("f11_admin", "true"); } catch { /* */ }
+// La clave no está en el código: la valida Supabase (centenario_es_admin) y este navegador
+// la guarda solo durante la sesión, para mandarla en cada acción de admin.
+const ADMIN_KEY = "f11_admin_pass";
+const adminPass = () => { try { return sessionStorage.getItem(ADMIN_KEY) || ""; } catch { return ""; } };
+export const isAdmin = () => !!adminPass();
+/** Devuelve false si la clave es incorrecta; lanza un error si no se pudo consultar a la base. */
+export async function adminLogin(pass: string): Promise<boolean> {
+  const key = pass.trim();
+  if (!key) return false;
+  await identityReady;
+  if (!navigator.onLine || !db) throw new Error("No se pudo conectar. Revisá internet y volvé a intentar.");
+  const { data: ok, error } = await db.rpc("centenario_es_admin", { admin_pass: key });
+  if (error) throw new Error(backendError(error));
+  if (ok !== true) return false;
+  try { sessionStorage.setItem(ADMIN_KEY, key); } catch { /* */ }
   setUi({}); void sync(); return true;
 }
 // Al salir se vuelve a leer: si este navegador no es del plantel, los comentarios desaparecen.
-export function adminLogout() { try { sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); void sync(); }
+export function adminLogout() { try { sessionStorage.removeItem(ADMIN_KEY); sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); void sync(); }
 /** Borra un mensaje (o todos con `null`). */
 export async function adminDeleteMessage(id: string | null) {
   const client = await requireShared("chat_messages");
-  const { error } = await client.rpc("admin_delete_chat_message", { msg_id: id, admin_pass: ADMIN_PASS });
+  const { error } = await client.rpc("admin_delete_chat_message", { msg_id: id, admin_pass: adminPass() });
   if (error) throw new Error(backendError(error));
   stateRevision++;
   setChat(id ? data.chat.filter(m => m.id !== id) : []);
@@ -320,7 +329,7 @@ export async function adminSavePlayer(t: number, i: number, target: [number, num
   const [t2, i2] = t === 2 || i === COACH ? [t, i] : target;
   const uploaded = await uploadPhoto(client, photo || "");
   const { data: rows, error } = await client.rpc("admin_save_centenario_player", {
-    admin_pass: ADMIN_PASS, source_team: t, source_pos: i, target_team: t2, target_pos: i2, player_name: name, player_photo: uploaded || null, captain: t !== 2 && i !== COACH && captain,
+    admin_pass: adminPass(), source_team: t, source_pos: i, target_team: t2, target_pos: i2, player_name: name, player_photo: uploaded || null, captain: t !== 2 && i !== COACH && captain,
   });
   if (error) throw new Error(backendError(error));
   if (!Array.isArray(rows) || !rows.length) throw new Error("La base no confirmó el cambio. Actualizá los datos y volvé a intentar.");

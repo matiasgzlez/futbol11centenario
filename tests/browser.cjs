@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {chromium}=require('playwright');
-const {createBackend,hash}=require('./backend.cjs');
+const {createBackend,hash,ADMIN_PASS}=require('./backend.cjs');
 const serve=require('../tools/preview.cjs');
 const runDatabaseTests=require('./database.cjs');
 const output=path.resolve(__dirname,'..','.test-output');
@@ -213,8 +213,12 @@ async function main(){
     assert.equal(await other.locator('#dlg-chat, .notes-stack').count(),0,'No comments screen or bubbles for the public');
     assert.equal(backend.chatReads[tokenB]||0,0,'The public never requests comments');
     assert.equal(await other.evaluate(()=>localStorage.getItem('f11_chat')),null,'No comments cache for the public');
-    // El admin ve la tribuna sin tener lugar; al cerrar sesión vuelve a quedar bloqueada.
-    const adminIn=async pg=>{await pg.locator('#btn-admin').click();await pg.locator('#admin-inp-user').fill('centenarioutn412');await pg.locator('#admin-inp-pass').fill('centenarioutn412');await pg.locator('#admin-btn-login').click();await pg.locator('#admin-chat-list .admin-msg-card').first().waitFor()};
+    // El admin ve la tribuna sin tener lugar; al cerrar sesión la opción desaparece.
+    const adminIn=async pg=>{await pg.locator('#btn-admin').click();await pg.locator('#admin-inp-pass').fill(ADMIN_PASS);await pg.locator('#admin-btn-login').click();await pg.locator('#admin-chat-list .admin-msg-card').first().waitFor()};
+    // La clave la valida la base: una incorrecta no entra al panel.
+    await other.locator('#btn-admin').click();await other.locator('#admin-inp-pass').fill('incorrecta');await other.locator('#admin-btn-login').click();
+    await other.waitForFunction(()=>document.querySelector('#admin-feedback').textContent.includes('incorrecta'));
+    assert.equal(await other.locator('#admin-btn-logout').count(),0,'Wrong admin password does not log in');await other.locator('#admin-inp-pass').fill('');await other.locator('#admin-close').click();
     await adminIn(other);assert.equal(await other.locator('#admin-chat-list .admin-msg-card').count(),1,'Admin panel lists comments');await other.locator('#admin-close').click();
     await other.locator('#btn-chat').click();await other.locator('.chat-item').first().waitFor();
     assert.equal(await other.locator('#chat-inp-msg').count(),0,'Admin without a slot reads but does not comment');await other.locator('#chat-cls').click();

@@ -4,6 +4,8 @@ const crypto = require('node:crypto');
 const {PGlite} = require('@electric-sql/pglite');
 
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
+// Clave de admin solo para la base de prueba: la real se carga en Supabase y no está en el repo.
+const ADMIN_PASS = 'clave-de-prueba-admin';
 async function createBackend(){
   const db = new PGlite();
   await db.exec(`
@@ -22,6 +24,7 @@ async function createBackend(){
   }
   const migration=fs.readFileSync(path.join(__dirname,'..','supabase_reparacion.sql'),'utf8');
   await db.exec(migration);
+  await db.query("insert into centenario_privado.admin(id,pass_hash) values(1,$1) on conflict(id) do update set pass_hash=excluded.pass_hash",[hash(ADMIN_PASS)]);
   let queue=Promise.resolve();
   const run=(operation)=>{
     const result=queue.then(operation);
@@ -41,6 +44,9 @@ async function createBackend(){
     if(name==='admin_delete_chat_message'){
       return (await db.query('select public.admin_delete_chat_message($1,$2) as ok',[args.msg_id||null,args.admin_pass])).rows;
     }
+    if(name==='centenario_es_admin'){
+      return (await db.query('select public.centenario_es_admin($1) as ok',[args.admin_pass])).rows[0].ok;
+    }
     if(name==='admin_list_chat_messages'){
       return (await db.query('select * from public.admin_list_chat_messages($1,$2)',[args.admin_pass,args.max_rows??500])).rows;
     }
@@ -56,4 +62,4 @@ async function createBackend(){
   });
   return {db,run,asOwner,rpc,migration,hash,failRpc:false,failStorage:false,emptyRpc:false,reads:0};
 }
-module.exports={createBackend,hash};
+module.exports={createBackend,hash,ADMIN_PASS};

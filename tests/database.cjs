@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
-const {createBackend,hash}=require('./backend.cjs');
+const {createBackend,hash,ADMIN_PASS}=require('./backend.cjs');
 const fs=require('node:fs'),path=require('node:path');
 
 async function runDatabaseTests(){
@@ -81,7 +81,7 @@ async function runDatabaseTests(){
     const readChat=token=>backend.asOwner(token,d=>d.query('select * from chat_messages')).then(r=>r.rows.length);
     assert.equal(await readChat(tokenA),1,'Squad member reads comments');
     assert.equal(await readChat(tokenB),0,'Public cannot read comments');
-    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,1,'Admin reads comments without a slot');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:ADMIN_PASS},tokenB)).length,1,'Admin reads comments without a slot');
     await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
     await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:null},tokenB),/Contraseña de administrador incorrecta/);
     assert.equal(await readChat(''),0,'Invalid token reads nothing, without error');
@@ -95,11 +95,22 @@ async function runDatabaseTests(){
     await backend.asOwner(tokenDT,d=>d.query("insert into chat_messages(author,text) values('DT B','vamos')"));
     await db.exec(backend.migration);
     assert.equal(await readChat(tokenB),0,'Re-running the repair keeps comments private');
-    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,2,'Repair keeps the admin read');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:ADMIN_PASS},tokenB)).length,2,'Repair keeps the admin read');
     await db.query("delete from chat_messages where author='DT B'");
     await assert.rejects(()=>rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
-    await rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'centenarioutn412'},tokenB);
+    await rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:ADMIN_PASS},tokenB);
     assert.equal((await db.query('select count(*)::int as n from chat_messages where id=$1',[chatId])).rows[0].n,0,'Admin deleted chat message');
+    // Clave de admin: solo su hash, en un esquema que el público no puede leer.
+    assert.equal(await rpc('centenario_es_admin',{admin_pass:ADMIN_PASS},tokenB),true,'Stored admin key is accepted');
+    for(const bad of ['incorrecta','',null])assert.equal(await rpc('centenario_es_admin',{admin_pass:bad},tokenB),false,`Rejects admin key ${JSON.stringify(bad)}`);
+    await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query('select * from centenario_privado.admin')),/permission denied/,'Public cannot read the admin hash');
+    const clave=fs.readFileSync(path.join(__dirname,'..','supabase_clave_admin.sql'),'utf8');
+    await db.exec(clave);await db.exec(clave);
+    assert.equal(await rpc('centenario_es_admin',{admin_pass:ADMIN_PASS},tokenB),true,'Re-running the key script keeps the stored key');
+    const storedKey=(await db.query('select pass_hash from centenario_privado.admin')).rows[0].pass_hash;
+    await db.query('delete from centenario_privado.admin');
+    await assert.rejects(()=>rpc('admin_delete_chat_message',{msg_id:crypto.randomUUID(),admin_pass:ADMIN_PASS},tokenB),/Contraseña de administrador incorrecta/,'Without a stored key nobody is admin');
+    await db.query('insert into centenario_privado.admin(id,pass_hash) values(1,$1)',[storedKey]);
     await assert.rejects(()=>rpc('save_centenario_bet',bet,''),/Acceso inválido/);
 
     // El admin puede renombrar y mover un jugador ajeno sin ser su dueño.
@@ -110,13 +121,13 @@ async function runDatabaseTests(){
       admin_pass:'incorrecta',source_team:1,source_pos:2,target_team:1,target_pos:2,player_name:'Hackeado',player_photo:null,captain:false
     },tokenA),/Contraseña de administrador incorrecta/);
     await rpc('admin_save_centenario_player',{
-      admin_pass:'centenarioutn412',source_team:1,source_pos:2,target_team:1,target_pos:2,player_name:'Renombrado por admin',player_photo:null,captain:false
+      admin_pass:ADMIN_PASS,source_team:1,source_pos:2,target_team:1,target_pos:2,player_name:'Renombrado por admin',player_photo:null,captain:false
     },tokenA);
     let afterRename=(await db.query('select * from players where team=1 and pos=2')).rows[0];
     assert.equal(afterRename.name,'Renombrado por admin');
     assert.equal(afterRename.owner,hash(tokenB),'Admin rename keeps original owner');
     await rpc('admin_save_centenario_player',{
-      admin_pass:'centenarioutn412',source_team:1,source_pos:2,target_team:1,target_pos:3,player_name:'Movido por admin',player_photo:null,captain:false
+      admin_pass:ADMIN_PASS,source_team:1,source_pos:2,target_team:1,target_pos:3,player_name:'Movido por admin',player_photo:null,captain:false
     },tokenA);
     assert.equal((await db.query('select name from players where team=1 and pos=2')).rows[0].name,'','Admin move releases source slot');
     const afterMove=(await db.query('select * from players where team=1 and pos=3')).rows[0];
