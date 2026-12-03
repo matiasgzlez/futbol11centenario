@@ -121,6 +121,26 @@ begin
   );
 end $$;
 
+-- Clave de admin: solo su hash, en un esquema que la API no expone (igual que supabase_clave_admin.sql).
+-- La clave se carga aparte, nunca en un archivo del repo; sin clave cargada, nadie entra como admin.
+create schema if not exists centenario_privado;
+revoke all on schema centenario_privado from public, anon, authenticated;
+create table if not exists centenario_privado.admin (
+  id integer primary key check (id = 1),
+  pass_hash text not null
+);
+alter table centenario_privado.admin enable row level security;
+revoke all on centenario_privado.admin from public, anon, authenticated;
+create or replace function public.centenario_es_admin(admin_pass text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(admin_pass, '') <> '' and exists (
+    select 1 from centenario_privado.admin a
+    where a.id = 1 and a.pass_hash = encode(sha256(convert_to(admin_pass, 'UTF8')), 'hex')
+  );
+$$;
+revoke all on function public.centenario_es_admin(text) from public;
+grant execute on function public.centenario_es_admin(text) to anon;
+
 -- Variante administrativa: igual que save_centenario_player pero valida la
 -- contraseña de admin en vez del dueño, para poder mover/renombrar cualquier lugar.
 create or replace function public.admin_save_centenario_player(
@@ -129,7 +149,7 @@ create or replace function public.admin_save_centenario_player(
 ) returns setof public.players
 language plpgsql security definer set search_path = '' as $$
 begin
-  if admin_pass <> 'centenarioutn412' then
+  if not public.centenario_es_admin(admin_pass) then
     raise exception 'Contraseña de administrador incorrecta';
   end if;
   return query select * from public._apply_centenario_player_change(
@@ -228,7 +248,7 @@ create or replace function public.admin_delete_chat_message(msg_id uuid, admin_p
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
-  if admin_pass <> 'centenarioutn412' then
+  if not public.centenario_es_admin(admin_pass) then
     raise exception 'Contraseña de administrador incorrecta';
   end if;
   if msg_id is null then
@@ -245,7 +265,7 @@ create or replace function public.admin_list_chat_messages(admin_pass text, max_
 returns setof public.chat_messages
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if admin_pass is distinct from 'centenarioutn412' then
+  if not public.centenario_es_admin(admin_pass) then
     raise exception 'Contraseña de administrador incorrecta';
   end if;
   return query select * from public.chat_messages
