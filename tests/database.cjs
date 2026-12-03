@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const {createBackend,hash}=require('./backend.cjs');
+const fs=require('node:fs'),path=require('node:path');
 
 async function runDatabaseTests(){
   const backend=await createBackend(),{db,rpc}=backend;
@@ -74,6 +75,28 @@ async function runDatabaseTests(){
     await backend.asOwner(tokenA,d=>d.query('insert into chat_messages(id,author,text,owner) values($1,$2,$3,$4)',[chatId,'Ivo','Llegamos a las 16:45',hash(tokenB)]));
     assert.equal((await db.query('select owner from chat_messages where id=$1',[chatId])).rows[0].owner,hash(tokenA),'Chat stamps real owner');
     assert.equal((await backend.asOwner(tokenB,d=>d.query('delete from chat_messages where id=$1 returning *',[chatId]))).rows.length,0);
+    // Comentarios solo para el plantel: tokenA tiene lugares en los equipos; tokenB todavía no.
+    const comentarios=fs.readFileSync(path.join(__dirname,'..','supabase_comentarios_equipo.sql'),'utf8');
+    await db.exec(comentarios);await db.exec(comentarios);
+    const readChat=token=>backend.asOwner(token,d=>d.query('select * from chat_messages')).then(r=>r.rows.length);
+    assert.equal(await readChat(tokenA),1,'Squad member reads comments');
+    assert.equal(await readChat(tokenB),0,'Public cannot read comments');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,1,'Admin reads comments without a slot');
+    await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
+    await assert.rejects(()=>rpc('admin_list_chat_messages',{admin_pass:null},tokenB),/Contraseña de administrador incorrecta/);
+    assert.equal(await readChat(''),0,'Invalid token reads nothing, without error');
+    await assert.rejects(()=>backend.asOwner(tokenB,d=>d.query("insert into chat_messages(author,text) values('Colado','hola')")),/row-level security/,'Public cannot comment');
+    const tokenRef=crypto.randomUUID();
+    await db.query("update players set name='Árbitro',owner=$1 where team=2 and pos=0",[hash(tokenRef)]);
+    assert.equal(await readChat(tokenRef),0,'Referee is not part of a team');
+    const tokenDT=crypto.randomUUID();
+    await rpc('save_centenario_player',{source_team:1,source_pos:16,target_team:1,target_pos:16,player_name:'DT B',player_photo:null,captain:false},tokenDT);
+    assert.equal(await readChat(tokenDT),1,'Coach reads comments');
+    await backend.asOwner(tokenDT,d=>d.query("insert into chat_messages(author,text) values('DT B','vamos')"));
+    await db.exec(backend.migration);
+    assert.equal(await readChat(tokenB),0,'Re-running the repair keeps comments private');
+    assert.equal((await rpc('admin_list_chat_messages',{admin_pass:'centenarioutn412'},tokenB)).length,2,'Repair keeps the admin read');
+    await db.query("delete from chat_messages where author='DT B'");
     await assert.rejects(()=>rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'incorrecta'},tokenB),/Contraseña de administrador incorrecta/);
     await rpc('admin_delete_chat_message',{msg_id:chatId,admin_pass:'centenarioutn412'},tokenB);
     assert.equal((await db.query('select count(*)::int as n from chat_messages where id=$1',[chatId])).rows[0].n,0,'Admin deleted chat message');
@@ -100,7 +123,7 @@ async function runDatabaseTests(){
     assert.equal(afterMove.name,'Movido por admin');
     assert.equal(afterMove.owner,hash(tokenB),'Admin move keeps original owner');
 
-    console.log('Database: migrations, ownership, atomic moves, captain, IDs, bets, rollback, chat and admin edits passed.');
+    console.log('Database: migrations, ownership, atomic moves, captain, IDs, bets, rollback, private comments, chat and admin edits passed.');
   }finally{await db.close()}
 }
 module.exports=runDatabaseTests;

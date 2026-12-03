@@ -2,7 +2,7 @@
 // Ningún guardado se confirma desde la caché: solo con una respuesta válida de la base.
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
-import { canonicalBets, getSlot, isMine, mapBetRow, refreshBetNames, allPlayers, COACH, SUBS, subIndex, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
+import { canonicalBets, getSlot, isMine, isSquadMember, mapBetRow, refreshBetNames, allPlayers, COACH, SUBS, subIndex, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
 
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
@@ -100,6 +100,7 @@ function connectionStatus(label: string, bad = false, detail = "Tocá para actua
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function backendError(error: any): string {
   if (error?.code === "PGRST202" || error?.code === "42P01" || error?.code === "42703") return "Falta aplicar la reparación de Supabase. Avisale al organizador; el cambio no se confirmó.";
+  if (error?.code === "42501" && /chat_messages/.test(error?.message || "")) return "Los comentarios son solo para jugadores y DT anotados en un equipo.";
   if (error?.code === "42501") return "No tenés permiso para guardar este cambio. Recuperá el acceso original.";
   if (/fetch|network|ECONN|AbortError/i.test(error?.message || "")) return "No se pudo conectar. Revisá internet y volvé a intentar; el cambio no se confirmó.";
   return error?.message || "No se pudo conectar. Revisá internet y volvé a intentar.";
@@ -141,7 +142,10 @@ export async function sync(): Promise<void> {
     const revision = stateRevision;
     const requests = await Promise.allSettled([
       client.from("players").select("*"),
-      client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
+      // El admin lee todos por RPC; el resto, con la política "chat leer" (solo el plantel).
+      isAdmin()
+        ? client.rpc("admin_list_chat_messages", { admin_pass: ADMIN_PASS, max_rows: CHAT_LIMIT })
+        : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
       client.from("bets").select("*").order("created_at", { ascending: false }),
     ]);
     const tables: Table[] = ["players", "chat_messages", "bets"];
@@ -213,10 +217,13 @@ export async function savePlayer(t: number, i: number, target: [number, number],
   stateRevision++;
   replacePlayers(rows); rememberName(name);
   broadcast("player_extra", { team: t2, pos: i2 });
+  // Al anotarse en un equipo se habilitan los comentarios: hay que volver a leerlos.
+  scheduleSync();
   return [t2, i2] as [number, number];
 }
 export async function sendChat(author: string, text: string, image?: string) {
   const client = await requireShared("chat_messages");
+  if (!isSquadMember(data, data.me)) throw new Error("Los comentarios son solo para jugadores y DT anotados en un equipo.");
   const player = allPlayers(data).find(p => p.o === data.me && p.n.toLowerCase() === author.toLowerCase());
   const uploaded = image ? await uploadPhoto(client, image) : null;
   const msg = { id: crypto.randomUUID(), author, team: player?.t ?? null, photo: player?.f || null, text: text || "📷 Foto", owner: data.me, ...(uploaded ? { image: uploaded } : {}) };
@@ -282,9 +289,10 @@ export const isAdmin = () => { try { return sessionStorage.getItem("f11_admin") 
 export function adminLogin(user: string, pass: string) {
   if (user.trim() !== ADMIN_USER || pass.trim() !== ADMIN_PASS) return false;
   try { sessionStorage.setItem("f11_admin", "true"); } catch { /* */ }
-  setUi({}); return true;
+  setUi({}); void sync(); return true;
 }
-export function adminLogout() { try { sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); }
+// Al salir se vuelve a leer: si este navegador no es del plantel, los comentarios desaparecen.
+export function adminLogout() { try { sessionStorage.removeItem("f11_admin"); } catch { /* */ } setUi({}); void sync(); }
 /** Borra un mensaje (o todos con `null`). */
 export async function adminDeleteMessage(id: string | null) {
   const client = await requireShared("chat_messages");

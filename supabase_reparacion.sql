@@ -200,10 +200,25 @@ create policy "apuestas borrar" on public.bets for delete to anon using (owner=p
 revoke insert,update on public.bets from anon,authenticated;
 grant select,delete on public.bets to anon;
 
+-- Comentarios: solo para quien cargó un lugar (jugador, suplente o DT) en el Equipo 1 o 2.
+-- Igual que supabase_comentarios_equipo.sql, para que volver a ejecutar esta reparación no los reabra.
+create or replace function public.centenario_es_del_plantel() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare token text := coalesce(current_setting('request.headers',true)::json->>'x-owner','');
+begin
+  if char_length(token) < 16 or char_length(token) > 200 then return false; end if;
+  return exists (
+    select 1 from public.players p
+    where p.team in (0,1) and p.name <> ''
+      and p.owner = encode(sha256(convert_to(token,'UTF8')),'hex')
+  );
+end $$;
+revoke all on function public.centenario_es_del_plantel() from public;
+grant execute on function public.centenario_es_del_plantel() to anon;
 drop policy if exists "chat leer" on public.chat_messages;
-create policy "chat leer" on public.chat_messages for select to anon using (true);
+create policy "chat leer" on public.chat_messages for select to anon using ((select public.centenario_es_del_plantel()));
 drop policy if exists "chat insertar" on public.chat_messages;
-create policy "chat insertar" on public.chat_messages for insert to anon with check(owner=public.centenario_owner());
+create policy "chat insertar" on public.chat_messages for insert to anon with check(owner=public.centenario_owner() and (select public.centenario_es_del_plantel()));
 drop policy if exists "chat borrar propio" on public.chat_messages;
 create policy "chat borrar propio" on public.chat_messages for delete to anon using(owner=public.centenario_owner());
 revoke update on public.chat_messages from anon,authenticated;
@@ -223,6 +238,21 @@ begin
   end if;
   return true;
 end $$;
+
+-- El admin ve todos los comentarios (para moderarlos) aunque no tenga lugar en un equipo.
+-- Valida la misma contraseña que admin_delete_chat_message.
+create or replace function public.admin_list_chat_messages(admin_pass text, max_rows integer default 500)
+returns setof public.chat_messages
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if admin_pass is distinct from 'centenarioutn412' then
+    raise exception 'Contraseña de administrador incorrecta';
+  end if;
+  return query select * from public.chat_messages
+    order by created_at desc limit least(greatest(coalesce(max_rows,500),1),500);
+end $$;
+revoke all on function public.admin_list_chat_messages(text,integer) from public;
+grant execute on function public.admin_list_chat_messages(text,integer) to anon;
 
 revoke all on function public._apply_centenario_player_change(text,boolean,integer,integer,integer,integer,text,text,boolean) from public;
 revoke all on function public.save_centenario_player(integer,integer,integer,integer,text,text,boolean) from public;

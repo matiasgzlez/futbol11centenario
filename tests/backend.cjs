@@ -41,6 +41,9 @@ async function createBackend(){
     if(name==='admin_delete_chat_message'){
       return (await db.query('select public.admin_delete_chat_message($1,$2) as ok',[args.msg_id||null,args.admin_pass])).rows;
     }
+    if(name==='admin_list_chat_messages'){
+      return (await db.query('select * from public.admin_list_chat_messages($1,$2)',[args.admin_pass,args.max_rows??500])).rows;
+    }
     if(name==='admin_save_centenario_player'){
       const params=[args.admin_pass,args.source_team,args.source_pos,args.target_team,args.target_pos,args.player_name,args.player_photo,args.captain];
       return (await db.query(`select * from public.admin_save_centenario_player(${params.map((_,i)=>'$'+(i+1)).join(',')})`,params)).rows;

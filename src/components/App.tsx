@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminDialog } from "./AdminDialog";
-import { go, notifyUser, setUi, showTeam, sync, useData, useUi } from "../lib/store";
+import { isSquadMember } from "../lib/game";
+import { go, isAdmin, notifyUser, setUi, showTeam, sync, useData, useUi } from "../lib/store";
 import { BetsScreen } from "./BetsScreen";
 import { ChatScreen } from "./ChatScreen";
 import { Home } from "./Home";
@@ -32,7 +33,7 @@ export function App() {
         { value: "0", label: <><i className="team-dot blue" />Equipo 1</> },
         { value: "1", label: <><i className="team-dot red" />Equipo 2</> },
         { value: "bets", id: "btn-bets", label: "Apuestas", accessory: <b id="bets-badge" className="badge">{data.bets.length}</b> },
-        { value: "chat", id: "btn-chat", label: "Comentarios", accessory: data.chat.length ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null },
+        { value: "chat", id: "btn-chat", label: "Comentarios", accessory: data.chat.length && (isSquadMember(data, data.me) || isAdmin()) ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null },
       ]} />
       <div className="top-actions">
         <button type="button" className="top-icon" id="btn-invite" aria-label="Copiar enlace del partido" title="Copiar enlace" onClick={() => void copyLink()}>

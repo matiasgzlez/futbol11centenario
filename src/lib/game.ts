@@ -56,6 +56,13 @@ export function isMine(sq: Squads, me: string, t: number, i: number) {
   return !!me && (!p.o || p.o === me);
 }
 
+/** Tiene un lugar (titular, suplente o DT) en el Equipo 1 o 2: solo así puede ver y mandar comentarios.
+ *  Es solo para la interfaz: quien decide es la política "chat leer" de Supabase. */
+export function isSquadMember(sq: Squads, me: string) {
+  if (!me) return false;
+  return [0, 1].some(t => [...sq.S[t], ...sq.subs[t], sq.coach[t] || {}].some(p => !!p.n && p.o === me));
+}
+
 export interface Votes { goals: number; mvp: number; defender: number; keeper: number; assist: number; cards: number; bloopers: number; list: { user: string; items: string[]; score: string; chips: number }[] }
 export function getPlayerBets(bets: Bet[], name?: string, playerId?: string): Votes {
   const out: Votes = { goals: 0, mvp: 0, defender: 0, keeper: 0, assist: 0, cards: 0, bloopers: 0, list: [] };
