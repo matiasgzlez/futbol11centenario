@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminDialog } from "./AdminDialog";
-import { isSquadMember } from "../lib/game";
-import { go, isAdmin, notifyUser, setUi, showTeam, sync, useData, useUi } from "../lib/store";
+import { canSeeChat, go, notifyUser, setUi, showTeam, sync, useData, useUi } from "../lib/store";
 import { BetsScreen } from "./BetsScreen";
 import { ChatScreen } from "./ChatScreen";
 import { Home } from "./Home";
@@ -21,7 +20,10 @@ export function App() {
   const data = useData(), ui = useUi();
   const [admin, setAdmin] = useState(false);
   const closeAdmin = useCallback(() => setAdmin(false), []);
-  // El switch del centro: Equipo 1 · Equipo 2 · Apuestas · Comentarios.
+  // Comentarios solo existe para el plantel y el admin: el público ni ve la opción.
+  const chat = canSeeChat();
+  useEffect(() => { if (!chat && ui.screen === "chat") setUi({ screen: "home", back: "home" }); }, [chat, ui.screen]);
+  // El switch del centro: Equipo 1 · Equipo 2 · Apuestas · (Comentarios).
   const value = ui.screen === "squad" ? String(ui.view) : ui.screen === "bets" ? "bets" : ui.screen === "chat" ? "chat" : null;
   const onValue = (v: string) => { if (v === "0" || v === "1") showTeam(Number(v) as 0 | 1); else go(v as "bets" | "chat"); };
   useEffect(() => { document.body.dataset.screen = ui.screen; }, [ui.screen]);
@@ -33,7 +35,7 @@ export function App() {
         { value: "0", label: <><i className="team-dot blue" />Equipo 1</> },
         { value: "1", label: <><i className="team-dot red" />Equipo 2</> },
         { value: "bets", id: "btn-bets", label: "Apuestas", accessory: <b id="bets-badge" className="badge">{data.bets.length}</b> },
-        { value: "chat", id: "btn-chat", label: "Comentarios", accessory: data.chat.length && (isSquadMember(data, data.me) || isAdmin()) ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null },
+        ...(chat ? [{ value: "chat", id: "btn-chat", label: "Comentarios", accessory: data.chat.length ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null }] : []),
       ]} />
       <div className="top-actions">
         <button type="button" className="top-icon" id="btn-invite" aria-label="Copiar enlace del partido" title="Copiar enlace" onClick={() => void copyLink()}>
@@ -49,7 +51,7 @@ export function App() {
       <Home />
       <Squad />
       <BetsScreen />
-      <ChatScreen />
+      {chat && <ChatScreen />}
     </main>
     <PlayerDialog />
     <AdminDialog open={admin} onClose={closeAdmin} />

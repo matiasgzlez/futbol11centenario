@@ -30,7 +30,7 @@ async function main(){
   const fixture=(t,i,n)=>backend.db.query('update players set name=$1,owner=$2,player_id=$3 where team=$4 and pos=$5',[n,hash(fixtureToken),crypto.randomUUID(),t,i]);
   for(let t=0;t<2;t++)for(let i=0;i<11;i++)if(names[t][i])await fixture(t,i,names[t][i]);
   for(const [t,i,n] of [[0,11,'Fede'],[0,12,'Fran'],[1,11,'Leo'],[1,12,'Lucas'],[2,0,'Pablo']])await fixture(t,i,n);
-  const rpcRequests=[];
+  const rpcRequests=[];backend.chatReads={};
   const imageBuffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8iQAAAAASUVORK5CYII=','base64');
   async function context(token,viewport={width:1440,height:1080},storage=null){
     const context=await browser.newContext({viewport});
@@ -70,6 +70,7 @@ async function main(){
             rows=(await backend.run(async()=>(await backend.db.query('delete from chat_messages where id=$1 returning *',[id])).rows));
           }else{
             // Con las políticas de la base: solo el plantel recibe comentarios.
+            backend.chatReads[token]=(backend.chatReads[token]||0)+1;
             rows=(await backend.asOwner(token,d=>d.query('select * from chat_messages order by created_at desc limit 50'))).rows;
           }
         }else if(url.pathname.startsWith('/storage/v1/object/public/')){
@@ -206,25 +207,26 @@ async function main(){
     await mobile.locator('#btn-chat').click();if(await mobile.locator('.wa-name-chip').isVisible())await mobile.locator('.wa-name-chip').click();await mobile.locator('#chat-inp-name').fill('<b>Ivo</b>');await mobile.locator('#chat-inp-msg').fill('Nos vemos a las 16:45 ⚽');await mobile.locator('#chat-send').click();
     await mobile.waitForFunction(()=>document.querySelectorAll('.chat-item').length===1);
     await mobile.locator('#chat-cls').click();
-    // Quien no tiene lugar en un equipo no ve los comentarios (ni el contador).
-    await refresh(other);assert.equal(await other.locator('#chat-badge').count(),0,'No comment count for the public');
-    await other.locator('#btn-chat').click();await other.locator('#chat-locked').waitFor();
-    assert.equal(await other.locator('.chat-item').count(),0,'Public cannot see comments');assert.equal(await other.locator('#chat-inp-msg').count(),0,'Public cannot comment');
-    await other.locator('#chat-cls').click();
+    // Quien no tiene lugar en un equipo no sabe que hay comentarios: ni botón, ni pantalla, ni pedidos.
+    await refresh(other);
+    assert.equal(await other.locator('#btn-chat').count(),0,'No comments button for the public');
+    assert.equal(await other.locator('#dlg-chat, .notes-stack').count(),0,'No comments screen or bubbles for the public');
+    assert.equal(backend.chatReads[tokenB]||0,0,'The public never requests comments');
+    assert.equal(await other.evaluate(()=>localStorage.getItem('f11_chat')),null,'No comments cache for the public');
     // El admin ve la tribuna sin tener lugar; al cerrar sesión vuelve a quedar bloqueada.
     const adminIn=async pg=>{await pg.locator('#btn-admin').click();await pg.locator('#admin-inp-user').fill('centenarioutn412');await pg.locator('#admin-inp-pass').fill('centenarioutn412');await pg.locator('#admin-btn-login').click();await pg.locator('#admin-chat-list .admin-msg-card').first().waitFor()};
     await adminIn(other);assert.equal(await other.locator('#admin-chat-list .admin-msg-card').count(),1,'Admin panel lists comments');await other.locator('#admin-close').click();
     await other.locator('#btn-chat').click();await other.locator('.chat-item').first().waitFor();
     assert.equal(await other.locator('#chat-inp-msg').count(),0,'Admin without a slot reads but does not comment');await other.locator('#chat-cls').click();
     await other.locator('#btn-admin').click();await other.locator('#admin-btn-logout').click();await other.locator('#admin-close').click();
-    await other.waitForFunction(()=>!document.querySelector('#chat-badge'));
-    await other.locator('#btn-chat').click();await other.locator('#chat-locked').waitFor();await other.locator('#chat-cls').click();
+    await other.waitForFunction(()=>!document.querySelector('#btn-chat'));
+    await other.waitForFunction(()=>localStorage.getItem('f11_chat')===null);
     // Un integrante del plantel (otro navegador del mismo acceso) sí los ve.
     await refresh(page);await page.locator('#btn-chat').click();assert.equal(await page.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
     assert.equal(await page.locator('.chat-item-user').count(),0,'Own messages show no author header');await page.locator('#chat-cls').click();
     // Al anotarse como suplente, el otro acceso pasa a ver la tribuna.
     await backend.rpc('save_centenario_player',{source_team:1,source_pos:17,target_team:1,target_pos:17,player_name:'Suplente B',player_photo:null,captain:false},tokenB);
-    await refresh(other);await other.locator('#btn-chat').click();assert.equal(await other.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
+    await refresh(other);await other.locator('#btn-chat').waitFor();await other.locator('#btn-chat').click();await other.locator('.chat-item-text').waitFor();assert.equal(await other.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
     assert.equal(await other.locator('.chat-item-user').textContent(),'<b>Ivo</b>','Names render as text, not HTML');await other.locator('#chat-cls').click();
     // El admin borra desde la tribuna.
     await adminIn(other);await other.locator('#admin-close').click();await other.locator('#btn-chat').click();

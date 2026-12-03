@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatRelativeTime, isSquadMember, PN, POS, teamAvg, V, COACH, subIndex, subPos, type ChatMsg } from "../lib/game";
-import { go, isAdmin, openPlayer, useData, useUi } from "../lib/store";
+import { formatRelativeTime, PN, POS, teamAvg, V, COACH, subIndex, subPos, type ChatMsg } from "../lib/game";
+import { canSeeChat, go, openPlayer, useData, useUi } from "../lib/store";
 import { Avatar, FutCard } from "./FutCard";
 
 // La formación se ve desde atrás del arco propio; la mitad de cancha queda arriba.
@@ -107,7 +107,7 @@ function Notes() {
     const loop = window.setInterval(next, 4200);
     return () => { timers.forEach(clearTimeout); clearInterval(loop); };
   }, [active]);
-  if (!isSquadMember(data, data.me) && !isAdmin()) return null;
+  if (!canSeeChat()) return null;
   return <div className="notes-stack" aria-live="polite" aria-label="Últimos comentarios">
     {notes.map(m => <button key={m.k} type="button" className={`wa-note${m.out ? " out" : ""}`} onClick={() => go("chat")}>
       <Avatar className="wa-av" name={m.author} photo={m.photo} />
