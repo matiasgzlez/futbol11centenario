@@ -1,7 +1,7 @@
 import { chatPhoto } from "../lib/photo";
 import { useEffect, useRef, useState } from "react";
 import { formatRelativeTime, isSquadMember, safePhoto } from "../lib/game";
-import { adminDeleteMessage, getData, go, isAdmin, notifyUser, rememberedName, sendChat, showTeam, useData, useUi } from "../lib/store";
+import { adminDeleteMessage, getData, go, isAdmin, notifyUser, rememberedName, sendChat, useData, useUi } from "../lib/store";
 import { Avatar } from "./FutCard";
 
 const EMOJIS = ["⚽", "🔥", "🥅", "🧤", "🏆", "🍻", "🟨", "🟥", "👏", "😂", "🥩", "💪"];
@@ -43,13 +43,9 @@ export function ChatScreen() {
 
   return <section className={`screen screen-dlg chat-screen wa${active ? " active" : ""}`} id="dlg-chat" aria-labelledby="chat-title">
     <div className="modal-hdr wa-hdr">
-      <div className="wa-hdr-id"><span className="wa-group-av" aria-hidden="true">⚽</span><div><h3 id="chat-title">La tribuna</h3><small>{member || admin ? <><i className="live" />{data.chat.length} comentarios{admin && !member ? " · modo admin" : ""}</> : "Solo para el plantel"}</small></div></div>
+      <div className="wa-hdr-id"><span className="wa-group-av" aria-hidden="true">⚽</span><div><h3 id="chat-title">La tribuna</h3><small><i className="live" />{data.chat.length} comentarios{admin && !member ? " · modo admin" : ""}</small></div></div>
       <button type="button" className="btn-close" id="chat-cls" aria-label="Cerrar" onClick={() => go(ui.back)}>✕</button>
     </div>
-    {!member && !admin ? <div className="chat-scroll wa-wall" id="chat-feed">
-      <div className="chat-empty" id="chat-locked"><b>Tribuna del plantel</b>Los comentarios son solo para jugadores y DT anotados en el Equipo 1 o el Equipo 2. Anotate en un equipo desde este navegador para verlos.
-        <button type="button" className="cta primary" onClick={() => showTeam(0)}>Ver los equipos</button></div>
-    </div> : <>
     <div className="chat-scroll wa-wall" id="chat-feed" ref={feed}>
       {!data.chat.length && <div className="chat-empty"><b>Tribuna vacía</b>Todavía no hay comentarios. Tirá el primero.</div>}
       {data.chat.map((m, k) => {
@@ -82,6 +78,5 @@ export function ChatScreen() {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" /></svg></button>
       </div>
     </div> : <div className="chat-compose wa-compose"><p id="chat-feedback" className="form-feedback" role="alert">{error}</p><p className="form-help" id="chat-admin-note">Modo admin: podés leer y borrar. Para comentar, anotate en un equipo.</p></div>}
-    </>}
   </section>;
 }

@@ -215,7 +215,6 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0 4px}
 .chat-item-del-btn{margin-left:auto;font-size:13px;opacity:.7}
 .chat-empty{margin:auto;text-align:center;color:var(--muted);font-size:14px;padding:30px 10px}
 .chat-empty b{display:block;font:italic 900 28px/1 var(--display);color:var(--text);text-transform:uppercase;margin-bottom:8px}
-.chat-empty .cta{display:block;margin:18px auto 0}
 
 /* ---------- Prode ---------- */
 .sheet-xl{width:min(1200px,calc(100vw - 32px));height:min(94dvh,1000px)}

@@ -100,7 +100,7 @@ function connectionStatus(label: string, bad = false, detail = "Tocá para actua
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function backendError(error: any): string {
   if (error?.code === "PGRST202" || error?.code === "42P01" || error?.code === "42703") return "Falta aplicar la reparación de Supabase. Avisale al organizador; el cambio no se confirmó.";
-  if (error?.code === "42501" && /chat_messages/.test(error?.message || "")) return "Los comentarios son solo para jugadores y DT anotados en un equipo.";
+  if (error?.code === "42501" && /chat_messages/.test(error?.message || "")) return "Anotate en un equipo para comentar.";
   if (error?.code === "42501") return "No tenés permiso para guardar este cambio. Recuperá el acceso original.";
   if (/fetch|network|ECONN|AbortError/i.test(error?.message || "")) return "No se pudo conectar. Revisá internet y volvé a intentar; el cambio no se confirmó.";
   return error?.message || "No se pudo conectar. Revisá internet y volvé a intentar.";
@@ -128,6 +128,13 @@ function replacePlayers(rows: any[]) {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mapChat = (c: any): ChatMsg => ({ id: c.id, author: c.author, team: c.team, photo: c.photo, text: c.text, time: c.created_at, owner: c.owner, image: c.image || null });
+/** Sin acceso a la tribuna no queda rastro: ni comentarios en memoria ni copia en el navegador. */
+function forgetChat() {
+  try { localStorage.removeItem(K_CHAT); } catch { /* */ }
+  if (data.chat.length) setData({ chat: [] });
+}
+/** Ve la tribuna: integrante del plantel (Equipo 1 o 2) o admin con la sesión iniciada. */
+export const canSeeChat = () => isAdmin() || isSquadMember(data, data.me);
 function setChat(chat: ChatMsg[]) { if (JSON.stringify(chat) === JSON.stringify(data.chat)) return; writeCache(K_CHAT, chat); setData({ chat }); }
 function setBets(bets: Bet[]) { writeCache(K_BETS, bets); setData({ bets }); }
 
@@ -140,15 +147,15 @@ export async function sync(): Promise<void> {
   syncing = (async () => {
     connectionStatus("Actualizando…");
     const revision = stateRevision;
-    const requests = await Promise.allSettled([
-      client.from("players").select("*"),
-      // El admin lee todos por RPC; el resto, con la política "chat leer" (solo el plantel).
-      isAdmin()
-        ? client.rpc("admin_list_chat_messages", { admin_pass: adminPass(), max_rows: CHAT_LIMIT })
-        : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT),
-      client.from("bets").select("*").order("created_at", { ascending: false }),
-    ]);
-    const tables: Table[] = ["players", "chat_messages", "bets"];
+    // El público ni siquiera pide los comentarios: para él la tribuna no existe.
+    const wantChat = canSeeChat();
+    const tables: Table[] = wantChat ? ["players", "chat_messages", "bets"] : ["players", "bets"];
+    const requests = await Promise.allSettled(tables.map(table =>
+      table === "players" ? client.from("players").select("*")
+      : table === "bets" ? client.from("bets").select("*").order("created_at", { ascending: false })
+      // El admin lee todos por RPC; el plantel, con la política "chat leer".
+      : isAdmin() ? client.rpc("admin_list_chat_messages", { admin_pass: adminPass(), max_rows: CHAT_LIMIT })
+      : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT)));
     const failures: Table[] = [];
     // Una respuesta iniciada antes de un guardado no debe deshacerlo en pantalla.
     if (revision !== stateRevision) { scheduleSync(); return; }
@@ -162,9 +169,12 @@ export async function sync(): Promise<void> {
       if (table === "chat_messages") setChat([...rows].reverse().map(mapChat));
       if (table === "bets") setBets(canonicalBets(rows));
     });
+    if (!wantChat) { ready.chat_messages = false; forgetChat(); }
     if (JSON.stringify(ready) !== JSON.stringify(data.ready)) setData({ ready });
+    // Si con los jugadores recién leídos resulta que es del plantel, ahora sí se leen los comentarios.
+    if (!wantChat && canSeeChat()) scheduleSync();
     const labels: Record<Table, string> = { players: "jugadores", chat_messages: "chat", bets: "Prode" };
-    connectionStatus(failures.length === 3 ? "Sin conexión" : failures.length ? "Conexión parcial" : "Al día", !!failures.length,
+    connectionStatus(failures.length === tables.length ? "Sin conexión" : failures.length ? "Conexión parcial" : "Al día", !!failures.length,
       failures.length ? "No se pudieron cargar: " + failures.map(t => labels[t]).join(", ") + ". Tocá para reintentar." : "Datos compartidos actualizados. Tocá para actualizar.");
   })();
   try { await syncing; } catch { connectionStatus("Sin conexión", true); } finally {
@@ -178,7 +188,9 @@ let liveCh: RealtimeChannel | null = null;
 function broadcast(event: string, payload: unknown) { if (liveCh) void liveCh.send({ type: "broadcast", event, payload }).catch(() => { /* */ }); }
 export function startRealtime() {
   if (!db) return;
-  for (const table of ["players", "chat_messages", "bets"]) {
+  // chat_messages no va: con su política de lectura, el tiempo real no le llega a nadie (no hay x-owner);
+  // los comentarios nuevos se avisan por broadcast.
+  for (const table of ["players", "bets"]) {
     db.channel(table + "_ch").on("postgres_changes" as never, { event: "*", schema: "public", table }, scheduleSync).subscribe();
   }
   liveCh = db.channel("centenario_live", { config: { broadcast: { self: false } } });
@@ -222,8 +234,8 @@ export async function savePlayer(t: number, i: number, target: [number, number],
   return [t2, i2] as [number, number];
 }
 export async function sendChat(author: string, text: string, image?: string) {
+  if (!isSquadMember(data, data.me)) throw new Error("Anotate en un equipo para comentar.");
   const client = await requireShared("chat_messages");
-  if (!isSquadMember(data, data.me)) throw new Error("Los comentarios son solo para jugadores y DT anotados en un equipo.");
   const player = allPlayers(data).find(p => p.o === data.me && p.n.toLowerCase() === author.toLowerCase());
   const uploaded = image ? await uploadPhoto(client, image) : null;
   const msg = { id: crypto.randomUUID(), author, team: player?.t ?? null, photo: player?.f || null, text: text || "📷 Foto", owner: data.me, ...(uploaded ? { image: uploaded } : {}) };

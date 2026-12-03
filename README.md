@@ -31,7 +31,7 @@ La corrección de la base fue comprobada en PostgreSQL aislado mediante PGlite, 
 
 Los equipos y el Prode (ver y apostar) son públicos. La tribuna de comentarios solo la ve y la usa quien cargó un lugar de titular, suplente o DT en el Equipo 1 o el Equipo 2 desde ese navegador (el árbitro no cuenta). Lo decide Supabase con las políticas `chat leer` y `chat insertar`, que comparan el token del navegador (header `x-owner`, hasheado) con `players.owner` mediante `centenario_es_del_plantel()`. La interfaz solo oculta la pantalla: sin la política, el contenido seguiría siendo legible desde la API.
 
-Al anotarse en un equipo, los comentarios aparecen en la siguiente sincronización; si el lugar se libera, dejan de verse.
+Para el público la tribuna no existe: no aparece la opción «Comentarios», ni la pantalla, ni el contador, ni las burbujas sobre la cancha, y la web no le pide comentarios a Supabase ni los guarda en el navegador. Al anotarse en un equipo, la opción aparece en la siguiente sincronización; si el lugar se libera, desaparece.
 
 El admin (panel con candado) ve todos los comentarios aunque no tenga lugar, y los puede borrar desde el panel o desde la tribuna (✕ en cada mensaje). La lectura va por `admin_list_chat_messages`, que valida la contraseña de admin igual que `admin_delete_chat_message`. Sin lugar en un equipo, el admin no puede comentar.
 
