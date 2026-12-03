@@ -200,10 +200,25 @@ create policy "apuestas borrar" on public.bets for delete to anon using (owner=p
 revoke insert,update on public.bets from anon,authenticated;
 grant select,delete on public.bets to anon;
 
+-- Comentarios: solo para quien cargó un lugar (jugador, suplente o DT) en el Equipo 1 o 2.
+-- Igual que supabase_comentarios_equipo.sql, para que volver a ejecutar esta reparación no los reabra.
+create or replace function public.centenario_es_del_plantel() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare token text := coalesce(current_setting('request.headers',true)::json->>'x-owner','');
+begin
+  if char_length(token) < 16 or char_length(token) > 200 then return false; end if;
+  return exists (
+    select 1 from public.players p
+    where p.team in (0,1) and p.name <> ''
+      and p.owner = encode(sha256(convert_to(token,'UTF8')),'hex')
+  );
+end $$;
+revoke all on function public.centenario_es_del_plantel() from public;
+grant execute on function public.centenario_es_del_plantel() to anon;
 drop policy if exists "chat leer" on public.chat_messages;
-create policy "chat leer" on public.chat_messages for select to anon using (true);
+create policy "chat leer" on public.chat_messages for select to anon using ((select public.centenario_es_del_plantel()));
 drop policy if exists "chat insertar" on public.chat_messages;
-create policy "chat insertar" on public.chat_messages for insert to anon with check(owner=public.centenario_owner());
+create policy "chat insertar" on public.chat_messages for insert to anon with check(owner=public.centenario_owner() and (select public.centenario_es_del_plantel()));
 drop policy if exists "chat borrar propio" on public.chat_messages;
 create policy "chat borrar propio" on public.chat_messages for delete to anon using(owner=public.centenario_owner());
 revoke update on public.chat_messages from anon,authenticated;

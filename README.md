@@ -8,8 +8,9 @@ Stack: Vite + React 19 + TypeScript + Tailwind 4 + Motion (el mismo del switch d
 
 1. Abrir el proyecto Supabase `xeukyzwstqbaciugubtf` y entrar en **SQL Editor**.
 2. Para sacar el Equipo 3 del triangular y volver a 2 equipos con 7 suplentes, ejecutar **`supabase_dos_equipos.sql`** (no toca jugadores, boletas ni comentarios). Para reparar una base, ejecutar **`supabase_reparacion.sql`** (agrega el lugar de director técnico de cada equipo, `pos 16`). Este archivo incluye las ampliaciones necesarias y puede ejecutarse nuevamente. Conserva los nombres, fotos, propietarios y boletas existentes. Los archivos SQL anteriores quedan como referencia histórica: no volver a ejecutar `supabase_owner.sql`, que reinicia propietarios, ni las políticas anteriores, que permiten borrar boletas ajenas.
-3. Publicar en Vercel: `vercel.json` indica compilar con `npm run build` y servir `dist/`. Si el proyecto de Vercel estaba configurado como sitio estático sin compilación, revisar que tome esa configuración.
-4. Abrir la web por HTTPS. Comprobar que el indicador muestre **Al día** y probar con dos navegadores: guardar un nombre/foto, comprobarlo desde el otro y recargar ambos. El Prode debe mostrar una sola boleta por acceso después de actualizarlo.
+3. Para que los comentarios sean solo del plantel, ejecutar **`supabase_comentarios_equipo.sql`** (no toca datos; se puede volver a ejecutar). `supabase_reparacion.sql` ya incluye el mismo cambio.
+4. Publicar en Vercel: `vercel.json` indica compilar con `npm run build` y servir `dist/`. Si el proyecto de Vercel estaba configurado como sitio estático sin compilación, revisar que tome esa configuración.
+5. Abrir la web por HTTPS. Comprobar que el indicador muestre **Al día** y probar con dos navegadores: guardar un nombre/foto, comprobarlo desde el otro y recargar ambos. El Prode debe mostrar una sola boleta por acceso después de actualizarlo.
 
 La corrección de la base fue comprobada en PostgreSQL aislado mediante PGlite, partiendo de los scripts anteriores. Las pruebas del navegador usan esa base aislada y el SDK real de Supabase. No modifican el proyecto de producción. La migración **todavía debe ejecutarse en el Supabase real** y los archivos **todavía deben publicarse**.
 
@@ -25,6 +26,12 @@ La corrección de la base fue comprobada en PostgreSQL aislado mediante PGlite, 
 - Los selectores usan únicamente jugadores anotados. Los nombres con apóstrofes no rompen los botones. Los pronósticos nuevos guardan un identificador estable del jugador, que conserva sus votos al renombrarse o moverse.
 - Se corrigieron diálogos visibles estando cerrados, inserción de nombres sin escapar, selección errónea de jugadores por nombres parcialmente coincidentes y límites de marcador inconsistentes.
 - Diseño adaptable, lista de planteles, lugares disponibles, controles accesibles con teclado y estado de conexión visible.
+
+## Comentarios solo para el plantel
+
+Los equipos y el Prode (ver y apostar) son públicos. La tribuna de comentarios solo la ve y la usa quien cargó un lugar de titular, suplente o DT en el Equipo 1 o el Equipo 2 desde ese navegador (el árbitro no cuenta). Lo decide Supabase con las políticas `chat leer` y `chat insertar`, que comparan el token del navegador (header `x-owner`, hasheado) con `players.owner` mediante `centenario_es_del_plantel()`. La interfaz solo oculta la pantalla: sin la política, el contenido seguiría siendo legible desde la API.
+
+Al anotarse en un equipo, los comentarios aparecen en la siguiente sincronización; si el lugar se libera, dejan de verse.
 
 ## Editar desde otro celular
 

@@ -69,7 +69,8 @@ async function main(){
             const id=url.searchParams.get('id')?.slice(3);
             rows=(await backend.run(async()=>(await backend.db.query('delete from chat_messages where id=$1 returning *',[id])).rows));
           }else{
-            rows=await backend.run(async()=>(await backend.db.query('select * from chat_messages order by created_at desc limit 50')).rows);
+            // Con las políticas de la base: solo el plantel recibe comentarios.
+            rows=(await backend.asOwner(token,d=>d.query('select * from chat_messages order by created_at desc limit 50'))).rows;
           }
         }else if(url.pathname.startsWith('/storage/v1/object/public/')){
           await route.fulfill({status:200,headers,contentType:'image/png',body:imageBuffer});return;
@@ -204,7 +205,18 @@ async function main(){
     // Chat confirmado y sincronizado, con caracteres que antes podían inyectar HTML.
     await mobile.locator('#btn-chat').click();if(await mobile.locator('.wa-name-chip').isVisible())await mobile.locator('.wa-name-chip').click();await mobile.locator('#chat-inp-name').fill('<b>Ivo</b>');await mobile.locator('#chat-inp-msg').fill('Nos vemos a las 16:45 ⚽');await mobile.locator('#chat-send').click();
     await mobile.waitForFunction(()=>document.querySelectorAll('.chat-item').length===1);
-    await mobile.locator('#chat-cls').click();await refresh(other);await other.locator('#btn-chat').click();assert.equal(await other.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
+    await mobile.locator('#chat-cls').click();
+    // Quien no tiene lugar en un equipo no ve los comentarios (ni el contador).
+    await refresh(other);assert.equal(await other.locator('#chat-badge').count(),0,'No comment count for the public');
+    await other.locator('#btn-chat').click();await other.locator('#chat-locked').waitFor();
+    assert.equal(await other.locator('.chat-item').count(),0,'Public cannot see comments');assert.equal(await other.locator('#chat-inp-msg').count(),0,'Public cannot comment');
+    await other.locator('#chat-cls').click();
+    // Un integrante del plantel (otro navegador del mismo acceso) sí los ve.
+    await refresh(page);await page.locator('#btn-chat').click();assert.equal(await page.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
+    assert.equal(await page.locator('.chat-item-user').count(),0,'Own messages show no author header');await page.locator('#chat-cls').click();
+    // Al anotarse como suplente, el otro acceso pasa a ver la tribuna.
+    await backend.rpc('save_centenario_player',{source_team:1,source_pos:17,target_team:1,target_pos:17,player_name:'Suplente B',player_photo:null,captain:false},tokenB);
+    await refresh(other);await other.locator('#btn-chat').click();assert.equal(await other.locator('.chat-item-text').textContent(),'Nos vemos a las 16:45 ⚽');
     assert.equal(await other.locator('.chat-item-user').textContent(),'<b>Ivo</b>','Names render as text, not HTML');await other.locator('#chat-cls').click();
     // Borrado fallido conserva la boleta; un borrado confirmado quita solo la propia.
     await refresh(page);await page.locator('#btn-bets').click();backend.failDelete=true;
