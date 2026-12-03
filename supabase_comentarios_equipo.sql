@@ -33,12 +33,12 @@ create policy "chat insertar" on public.chat_messages for insert to anon
   with check (owner = public.centenario_owner() and (select public.centenario_es_del_plantel()));
 
 -- El admin ve todos los comentarios (para moderarlos) aunque no tenga lugar en un equipo.
--- Valida la misma contraseña que admin_delete_chat_message.
+-- Valida la misma contraseña que admin_delete_chat_message (requiere supabase_clave_admin.sql).
 create or replace function public.admin_list_chat_messages(admin_pass text, max_rows integer default 500)
 returns setof public.chat_messages
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if admin_pass is distinct from 'centenarioutn412' then
+  if not public.centenario_es_admin(admin_pass) then
     raise exception 'Contraseña de administrador incorrecta';
   end if;
   return query select * from public.chat_messages

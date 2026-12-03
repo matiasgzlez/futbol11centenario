@@ -12,11 +12,19 @@ export function AdminDialog({ open, onClose }: { open: boolean; onClose: () => v
   useUi(); // re-render al iniciar/cerrar sesión
   const data = useData();
   const ref = useDialog(open, onClose);
-  const [user, setUser] = useState(""), [pass, setPass] = useState(""), [msg, setMsg] = useState({ text: "", ok: false });
+  const [pass, setPass] = useState(""), [checking, setChecking] = useState(false), [msg, setMsg] = useState({ text: "", ok: false });
   const [tab, setTab] = useState<"chat" | "players">("chat"), [query, setQuery] = useState("");
   const [editing, setEditing] = useState<[number, number] | null>(null);
   const logged = isAdmin();
-  const login = () => { if (adminLogin(user, pass)) { setMsg({ text: "", ok: false }); setPass(""); } else setMsg({ text: "Usuario o contraseña incorrectos.", ok: false }); };
+  const login = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      if (await adminLogin(pass)) { setMsg({ text: "", ok: false }); setPass(""); }
+      else setMsg({ text: "Contraseña incorrecta.", ok: false });
+    } catch (e) { setMsg({ text: (e as Error).message, ok: false }); }
+    finally { setChecking(false); }
+  };
   const del = async (id: string | null) => {
     if (id === null && !confirm("¿Borrar TODOS los comentarios?")) return;
     try { await adminDeleteMessage(id); setMsg({ text: id ? "Comentario borrado." : "Se borraron todos los comentarios.", ok: true }); }
@@ -28,12 +36,10 @@ export function AdminDialog({ open, onClose }: { open: boolean; onClose: () => v
       <button type="button" className="btn-close" id="admin-close" aria-label="Cerrar" onClick={onClose}>✕</button></div>
     {!logged ? <div className="admin-login">
       <p className="form-help">Ingresá para moderar los comentarios y editar jugadores.</p>
-      <label className="field" htmlFor="admin-inp-user">Usuario</label>
-      <input type="text" id="admin-inp-user" autoComplete="username" value={user} onChange={e => setUser(e.target.value)} onKeyDown={e => { if (e.key === "Enter") login(); }} />
       <label className="field" htmlFor="admin-inp-pass">Contraseña</label>
-      <input type="password" id="admin-inp-pass" autoComplete="current-password" value={pass} onChange={e => setPass(e.target.value)} onKeyDown={e => { if (e.key === "Enter") login(); }} />
+      <input type="password" id="admin-inp-pass" autoComplete="current-password" value={pass} onChange={e => setPass(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void login(); }} />
       <output id="admin-feedback" className="form-feedback">{msg.text}</output>
-      <button type="button" className="cta primary" id="admin-btn-login" onClick={login}>Ingresar</button>
+      <button type="button" className="cta primary" id="admin-btn-login" disabled={checking} onClick={() => void login()}>{checking ? "Verificando…" : "Ingresar"}</button>
     </div> : <div className="admin-body">
       <div className="admin-bar">
         <nav className="admin-tabs">{([["chat", `Comentarios (${data.chat.length})`], ["players", "Jugadores"]] as const).map(([k, l]) => <button key={k} type="button" className={`admin-tab${tab === k ? " on" : ""}`} aria-pressed={tab === k} onClick={() => { setTab(k); setEditing(null); }}>{l}</button>)}</nav>
