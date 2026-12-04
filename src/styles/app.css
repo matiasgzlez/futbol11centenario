@@ -892,6 +892,14 @@ body{background-attachment:scroll}
 .meta-place svg{width:24px;height:24px;fill:rgba(55,201,166,.18);stroke:var(--hud-2);stroke-width:1.7}
 .meta-place span{display:grid;font:700 16px/1.15 var(--body);color:#fff}
 .meta-place small{font:500 13px/1.2 var(--body);color:var(--hud-2)}
+/* Estacionamiento: mismo formato que el lugar, pero es un dato, no un enlace. */
+.meta-parking svg{flex:none;width:24px;height:24px;fill:rgba(55,201,166,.18);stroke:var(--hud-2);stroke-width:1.7;stroke-linejoin:round}
+.meta-parking svg path{fill:none;stroke-linecap:round}
+.meta-parking span{display:grid;font:700 16px/1.15 var(--body);color:#fff}
+.meta-parking small{font:500 13px/1.2 var(--body);color:var(--hud-2)}
+/* En celular no entra un renglón más sin pisar el título: el dato va dentro de la tarjeta del estadio. */
+.meta-park-inline{display:none;font-style:normal}
+@media (max-width:700px){.meta-parking{display:none!important}.meta-park-inline{display:inline}}
 
 .home-tiles{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
 .tile-copy{position:relative;z-index:2;display:grid;gap:6px;text-align:left}
