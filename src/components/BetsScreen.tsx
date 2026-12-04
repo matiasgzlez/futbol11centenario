@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { allPlayers, formatRelativeTime, MAX_PICKS, STAT_CATEGORIES, type Bet, type ListedPlayer, type StatId } from "../lib/game";
 import { deleteBet, getData, go, notifyUser, rememberedName, saveBet, useData, useUi } from "../lib/store";
 import { FutCard } from "./FutCard";
@@ -326,7 +326,17 @@ function Viewer({ bets, index, setIndex, me }: { bets: Bet[]; index: number | nu
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
   }, [index, i, bets.length, setIndex]);
   const names = (c: StatId) => b?.sel?.[c]?.names || [];
-  return <dialog ref={ref} className="bets-viewer" aria-label="Boletas de los pibes">
+  // En celular se pasa de boleta deslizando de costado (un gesto más vertical es scroll de la boleta).
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s = touch.current, t = e.changedTouches[0]; touch.current = null;
+    if (!s || bets.length < 2) return;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    setIndex(dx < 0 ? (i + 1) % bets.length : (i - 1 + bets.length) % bets.length);
+  };
+  return <dialog ref={ref} className="bets-viewer" aria-label="Boletas de los pibes" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
     {b && <>
       <button type="button" className="bv-arrow prev" aria-label="Boleta anterior" onClick={() => setIndex((i - 1 + bets.length) % bets.length)}>‹</button>
       <div className="bv-stage" key={b.id}>

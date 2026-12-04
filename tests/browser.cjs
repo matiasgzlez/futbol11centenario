@@ -202,7 +202,19 @@ async function main(){
     assert.equal(await mobile.locator('#inp').isDisabled(),false,'The same access can edit on another device');await mobile.locator('#cls').click();
     await checkWidth(mobile);await mobile.screenshot({path:path.join(output,'mobile.png')});
     await mobile.locator('#btn-bets').click();await checkWidth(mobile);
-    await mobile.screenshot({path:path.join(output,'mobile-prode.png')});await mobile.locator('#bets-cls').click();
+    await mobile.screenshot({path:path.join(output,'mobile-prode.png')});
+    // Visor de boletas en celular: la boleta entra en la pantalla y no tapa las flechas, aun con nombres largos.
+    const allTab=mobile.getByRole('button',{name:'Boletas',exact:true});if(await allTab.isVisible())await allTab.click();
+    await mobile.locator('#bets-view').click();await mobile.locator('dialog.bets-viewer .ticket').waitFor();
+    for(const size of [{width:390,height:844},{width:320,height:568}]){
+      await mobile.setViewportSize(size);await mobile.waitForTimeout(150);
+      const box=await mobile.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return {t:r('.bv-stage .ticket'),p:r('.bv-arrow.prev'),n:r('.bv-arrow.next'),w:innerWidth,h:innerHeight}});
+      assert.ok(box.t.left>=0&&box.t.right<=box.w,`Viewer ticket fits ${size.width}px`);
+      assert.ok(box.n.right<=box.w&&box.p.left>=0&&box.n.top>=box.t.bottom-1,`Viewer arrows visible and not covered at ${size.width}px`);
+    }
+    await mobile.screenshot({path:path.join(output,'mobile-viewer.png')});
+    await mobile.setViewportSize({width:390,height:844});await mobile.locator('.bv-close').click();
+    await mobile.locator('#bets-cls').click();
     // Chat confirmado y sincronizado, con caracteres que antes podían inyectar HTML.
     await mobile.locator('#btn-chat').click();if(await mobile.locator('.wa-name-chip').isVisible())await mobile.locator('.wa-name-chip').click();await mobile.locator('#chat-inp-name').fill('<b>Ivo</b>');await mobile.locator('#chat-inp-msg').fill('Nos vemos a las 16:45 ⚽');await mobile.locator('#chat-send').click();
     await mobile.waitForFunction(()=>document.querySelectorAll('.chat-item').length===1);
@@ -276,7 +288,7 @@ async function main(){
     await rescued.context.close();
     assert.deepEqual(errors,[],'No browser exceptions');
     console.log('Browser: two independent accesses, persistence, photos, errors, bet wizard (max 3 per award), IDs, broadcast, chat and responsive layout passed.');
-    console.log('Screenshots: .test-output/desktop-home.png, desktop.png, mobile.png, mobile-prode.png');
+    console.log('Screenshots: .test-output/desktop-home.png, desktop.png, mobile.png, mobile-prode.png, mobile-viewer.png');
   }finally{
     await browser.close();await backend.db.close();await new Promise(resolve=>server.close(resolve));
   }

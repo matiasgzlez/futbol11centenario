@@ -24,8 +24,12 @@ export function Home() {
           <span className="meta-date"><b>Sábado 5/12</b> · <b>17 hs</b></span>
           <a className="meta-place" href={MAPS} target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.6" /></svg>
-            <span>Estadio Centenario<small>Cómo llegar</small></span>
+            <span>Estadio Centenario<small>Cómo llegar<em className="meta-park-inline"> · Estacionamiento adentro</em></small></span>
           </a>
+          <span className="meta-parking">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M9.5 16.5v-9h3.2a2.8 2.8 0 0 1 0 5.6H9.5" /></svg>
+            <span>Estacionamiento<small>Dentro del predio</small></span>
+          </span>
         </div>
         <div className="home-staff">
           {STAFF.map((m, k) => <StaffCard key={m.name} m={m} onOpen={el => { staffOrigin = el.querySelector(".fut")?.getBoundingClientRect() ?? null; setStaff(k); }} />)}

@@ -892,6 +892,14 @@ body{background-attachment:scroll}
 .meta-place svg{width:24px;height:24px;fill:rgba(55,201,166,.18);stroke:var(--hud-2);stroke-width:1.7}
 .meta-place span{display:grid;font:700 16px/1.15 var(--body);color:#fff}
 .meta-place small{font:500 13px/1.2 var(--body);color:var(--hud-2)}
+/* Estacionamiento: mismo formato que el lugar, pero es un dato, no un enlace. */
+.meta-parking svg{flex:none;width:24px;height:24px;fill:rgba(55,201,166,.18);stroke:var(--hud-2);stroke-width:1.7;stroke-linejoin:round}
+.meta-parking svg path{fill:none;stroke-linecap:round}
+.meta-parking span{display:grid;font:700 16px/1.15 var(--body);color:#fff}
+.meta-parking small{font:500 13px/1.2 var(--body);color:var(--hud-2)}
+/* En celular no entra un renglón más sin pisar el título: el dato va dentro de la tarjeta del estadio. */
+.meta-park-inline{display:none;font-style:normal}
+@media (max-width:700px){.meta-parking{display:none!important}.meta-park-inline{display:inline}}
 
 .home-tiles{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
 .tile-copy{position:relative;z-index:2;display:grid;gap:6px;text-align:left}
@@ -2263,3 +2271,35 @@ button.staff-card:focus-visible{outline:2px solid var(--accent,#37c9a6);outline-
   .pm-stage{overflow-x:clip}
   .pm-hint{font-size:12px}
 }
+
+/* Visor de boletas: la boleta nunca más ancha que la pantalla.
+   .bv-stage es grid: sin minmax(0,1fr), su columna toma el ancho de la fila más larga
+   (los nombres van sin cortar) y la boleta se sale por la derecha tapando la flecha. */
+.bv-stage{min-width:0;grid-template-columns:minmax(0,1fr)}
+.bv-stage .ticket{min-width:0;overflow-y:auto;overscroll-behavior:contain}
+/* En el visor se lee la boleta entera: los nombres bajan de renglón en vez de cortarse. */
+.bv-stage .ticket-row{align-items:flex-start}
+.bv-stage .ticket-row b{white-space:normal;overflow-wrap:anywhere;min-width:0}
+@media (max-width:700px){
+  /* Celular: la boleta ocupa el ancho; las flechas van abajo, en el renglón del contador.
+     Arriba queda lugar para la ✕, que está fija en la esquina. */
+  dialog.bets-viewer[open]{grid-template-columns:1fr 1fr;align-content:center;gap:0;width:100vw;height:100svh;padding:64px 12px max(12px,env(safe-area-inset-bottom))}
+  .bv-stage{grid-column:1/-1;grid-row:1;gap:8px}
+  .bv-stage .ticket{max-height:calc(100svh - 64px - 12px - 52px)}
+  .bv-meta{display:grid;place-items:center;min-height:44px;padding:0 52px;font-size:12.5px}
+  .bv-arrow.prev,.bv-arrow.next{grid-row:1;align-self:end}
+  .bv-arrow.prev{grid-column:1;justify-self:start}
+  .bv-arrow.next{grid-column:2;justify-self:end}
+}
+@media (max-width:700px) and (max-height:740px){
+  /* Pantallas bajas (iPhone SE): sin código de barras y con menos aire, para que entre entera. */
+  .bv-stage .ticket{padding:14px 14px 8px;font-size:11.5px}
+  .bv-stage .ticket-bar{display:none}
+  .bv-stage .ticket-top{gap:2px;padding-bottom:8px}
+  .bv-stage .ticket-top b{font-size:21px}
+  .bv-stage .ticket-sec{padding:6px 8px}
+  .bv-stage .ticket-row{padding:1px 0}
+  .bv-stage .ticket-result span{font-size:22px}
+}
+/* Tablet: el visor ocupa todo el ancho; la boleta no se estira más que en escritorio. */
+@media (min-width:701px) and (max-width:1100px){dialog.bets-viewer[open]{grid-template-columns:44px minmax(0,440px) 44px;gap:16px}}
