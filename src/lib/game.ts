@@ -58,6 +58,12 @@ export function isMine(sq: Squads, me: string, t: number, i: number) {
 
 /** Tiene un lugar (titular, suplente o DT) en el Equipo 1 o 2: solo así puede ver y mandar comentarios.
  *  Es solo para la interfaz: quien decide es la política "chat leer" de Supabase. */
+/** Accesos habilitados para votar los Awards: cada navegador con un lugar anotado (titular, suplente o DT) en el Equipo 1 o el 2. */
+export function squadOwners(sq: Squads) {
+  const owners = new Set<string>();
+  for (const t of [0, 1]) for (const p of [...sq.S[t], ...sq.subs[t], sq.coach[t] || {}]) if (p.n && p.o) owners.add(p.o);
+  return owners.size;
+}
 export function isSquadMember(sq: Squads, me: string) {
   if (!me) return false;
   return [0, 1].some(t => [...sq.S[t], ...sq.subs[t], sq.coach[t] || {}].some(p => !!p.n && p.o === me));

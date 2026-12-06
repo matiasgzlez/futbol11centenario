@@ -171,6 +171,13 @@ async function runDatabaseTests(){
     await assert.rejects(()=>vote('lujo','no-es-un-id',tokenB),/ya no está en el plantel/);
     assert.deepEqual((await stateOf('')).mine,{},'Invalid token reads totals without votes of its own');
     assert.deepEqual((await stateOf(tokenA)).mine,{mvp:figura,pechofrio:pecho,roja:pecho},'Failed votes change nothing');
+    // "Votaron" cuenta solo a quienes siguen anotados: si el DT deja el equipo, ya no suma.
+    assert.equal((await stateOf('')).voters,3);
+    const dtOwner=(await db.query('select owner from players where team=1 and pos=16')).rows[0].owner;
+    await db.query("update players set owner='fuera-del-plantel' where owner=$1",[dtOwner]);
+    assert.equal((await stateOf('')).voters,2,'Voters who left the squad are not counted');
+    await db.query("update players set owner=$1 where owner='fuera-del-plantel'",[dtOwner]);
+    assert.equal((await stateOf('')).voters,3);
     await assert.rejects(()=>backend.asOwner(tokenA,d=>d.query('select * from award_votes')),/permission denied/,'Votes are not readable one by one: they stay anonymous');
     await assert.rejects(()=>backend.asOwner(tokenA,d=>d.query("insert into award_votes(owner,category,player_id) values('x','mvp',gen_random_uuid())")),/permission denied/);
     assert.equal(new Date((await stateOf('')).closes_at).toISOString(),'2026-12-07T02:00:00.000Z','Voting closes Sunday 6/12 at 23 hs (Argentina)');

@@ -309,7 +309,9 @@ declare
   h text := case when char_length(token) between 16 and 200 then encode(sha256(convert_to(token,'UTF8')),'hex') end;
 begin
   return jsonb_build_object(
-    'voters', (select count(distinct a.owner) from public.award_votes a),
+    -- Votaron: accesos que siguen anotados en el Equipo 1 o el 2 (así nunca supera a los habilitados).
+    'voters', (select count(distinct a.owner) from public.award_votes a
+      where exists (select 1 from public.players p where p.owner = a.owner and p.team in (0,1) and p.name <> '')),
     'tally', coalesce((
       select jsonb_object_agg(t.category, t.players) from (
         select c.category, jsonb_object_agg(c.player_id::text, c.votes) as players from (

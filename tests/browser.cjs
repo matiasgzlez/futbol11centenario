@@ -301,6 +301,9 @@ async function main(){
     assert.deepEqual(votes.map(v=>[v.category,v.player_id]),[['mvp',esteban]],'The vote is stored with the stable player ID');
     await m.locator('#vote-close').click();
     assert.equal(await m.locator('[data-award="mvp"] .at-tag').textContent(),'1 voto','The leader shows its votes');
+    const turnout=(await m.locator('#turnout').textContent()).replace(/\s+/g,'');
+    const eligible=(await backend.db.query("select count(distinct owner)::int n from players where team in (0,1) and name<>'' and owner is not null and owner<>''")).rows[0].n;
+    assert.equal(turnout,`Yavotaron1/${eligible}`,'Turnout shows voters over everyone registered in a team');
     // "Mejor árbitro": solo se vota al árbitro.
     await m.locator('[data-award="arbitro"]').click();
     assert.deepEqual(await m.locator('[data-vote-player]').evaluateAll(b=>b.map(x=>x.dataset.votePlayer)),['Pablo'],'Only the referee is a candidate');

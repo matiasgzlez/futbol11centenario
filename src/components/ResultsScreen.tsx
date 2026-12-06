@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { allPlayers, isSquadMember, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
+import { allPlayers, isSquadMember, squadOwners, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
 import {
   ALBUM_URL, AWARDS, AWARDS_NAME, KITS, MATCHES, PHOTOS,
   TEAM_NAMES, awardRanking, awardsClosed, candidatesFor, closeLabel, countdownParts, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
@@ -75,7 +75,7 @@ export function ResultsScreen() {
           </div>
         </div>
 
-        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} />
+        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} eligible={squadOwners(data)} />
 
         {(canVote || closed) && <div className="aw-cta" id="vote-cta">
           {canVote && <div className="aw-progress" role="img" aria-label={`Votaste ${voted} de ${AWARDS.length} categorías`}>
@@ -120,13 +120,19 @@ export function ResultsScreen() {
 }
 
 /** Cuenta regresiva al cierre de la votación. */
-function Countdown({ closesAt, now, voters }: { closesAt: number; now: number; voters: number }) {
+function Countdown({ closesAt, now, voters, eligible }: { closesAt: number; now: number; voters: number; eligible: number }) {
   const left = closesAt - now;
   const when = closeLabel(closesAt);
-  const who = voters === 1 ? "votó 1 persona" : `votaron ${voters} personas`;
+  const total = Math.max(eligible, voters);
+  // Votaron / habilitados: los anotados en un equipo (cada dispositivo cuenta una vez).
+  const turnout = <span className="aw-turnout" id="turnout" role="img" aria-label={`Votaron ${voters} de ${total} habilitados`}>
+    <span className="aw-turnout-n"><small>{left <= 0 ? "Votaron" : "Ya votaron"}</small><b>{voters}</b><em>/{total}</em></span>
+    <i style={{ "--p": total ? voters / total : 0 } as CSSProperties} />
+  </span>;
   if (left <= 0) return <div className="aw-clock over" id="countdown" role="status">
     <span className="aw-clock-lbl">Votación cerrada</span>
-    <span className="aw-clock-foot">Cerró el {when} · {who}</span>
+    <span className="aw-clock-foot">Cerró el {when}</span>
+    {turnout}
   </div>;
   const { h, m, s } = countdownParts(left);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -137,7 +143,8 @@ function Countdown({ closesAt, now, voters }: { closesAt: number; now: number; v
       <span><b>{pad(m)}</b><small>min</small></span><i>:</i>
       <span><b>{pad(s)}</b><small>seg</small></span>
     </span>
-    <span className="aw-clock-foot">Cierra el {when} · {who}</span>
+    <span className="aw-clock-foot">Cierra el {when}</span>
+    {turnout}
   </div>;
 }
 
