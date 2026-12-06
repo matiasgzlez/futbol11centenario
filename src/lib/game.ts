@@ -108,16 +108,6 @@ export function teamCoaches(sq: Squads): ListedPlayer[] {
     .filter(p => typeof p.n === "string" && p.n.trim())
     .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${p.t}_${COACH}` }));
 }
-/**
- * Cuántas personas están anotadas en el Equipo 1 o el 2 (titulares, suplentes y DT), para el
- * "votaron 15/37" de los Awards. Los lugares con el mismo nombre cargados desde el mismo acceso son
- * la misma persona (por ejemplo, alguien anotado como suplente y como DT).
- */
-export function squadPeople(sq: Squads) {
-  const seen = new Set<string>();
-  for (const p of [...allPlayers(sq), ...teamCoaches(sq)]) seen.add(`${p.o ? `o:${p.o}` : `s:${p.key}`}|${p.n.toLowerCase()}`);
-  return seen.size;
-}
 /** Foto del árbitro de la portada, para cuando no subió una propia. */
 export const REFEREE_PHOTO = "/assets/arbitro.jpg";
 /** El árbitro, si está anotado, con la misma forma que los jugadores de la lista (para votarlo en los Awards). */

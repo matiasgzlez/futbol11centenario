@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { allPlayers, squadPeople, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
+import { allPlayers, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
 import {
   ALBUM_URL, AWARDS, AWARDS_NAME, KITS, MATCHES, PHOTOS,
   TEAM_NAMES, awardRanking, awardsClosed, candidatesFor, closeLabel, countdownParts, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
@@ -75,7 +75,7 @@ export function ResultsScreen() {
           </div>
         </div>
 
-        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} eligible={squadPeople(data)} />
+        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} />
 
         <div className="aw-cta" id="vote-cta">
           {canVote && <div className="aw-progress" role="img" aria-label={`Votaste ${voted} de ${AWARDS.length} categorías`}>
@@ -120,15 +120,15 @@ export function ResultsScreen() {
 }
 
 /** Cuenta regresiva al cierre de la votación. */
-function Countdown({ closesAt, now, voters, eligible }: { closesAt: number; now: number; voters: number; eligible: number }) {
+function Countdown({ closesAt, now, voters }: { closesAt: number; now: number; voters: number }) {
   const left = closesAt - now;
   const when = closeLabel(closesAt);
-  const total = Math.max(eligible, voters);
-  // Votaron / habilitados: los anotados en un equipo (cada dispositivo cuenta una vez).
-  const turnout = <span className="aw-turnout" id="turnout" role="img" aria-label={`Votaron ${voters} de ${total} habilitados`}>
-    <span className="aw-turnout-n"><small>{left <= 0 ? "Votaron" : "Ya votaron"}</small><b>{voters}</b><em>/{total}</em></span>
-    <i style={{ "--p": total ? voters / total : 0 } as CSSProperties} />
-  </span>;
+  // Cuántas personas votaron (cada celu cuenta una vez).
+  const people = voters === 1 ? "persona" : "personas";
+  const turnout = <p className="aw-turnout" id="turnout">
+    {!voters ? (left <= 0 ? "No votó nadie" : "Todavía no votó nadie. ¡Sé el primero!")
+      : <>{left <= 0 ? (voters === 1 ? "Votó" : "Votaron") : voters === 1 ? "Ya votó" : "Ya votaron"} <b>{voters}</b> {people}</>}
+  </p>;
   if (left <= 0) return <div className="aw-clock over" id="countdown" role="status">
     <span className="aw-clock-lbl">Votación cerrada</span>
     <span className="aw-clock-foot">Cerró el {when}</span>

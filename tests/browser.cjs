@@ -301,10 +301,7 @@ async function main(){
     assert.deepEqual(votes.map(v=>[v.category,v.player_id]),[['mvp',esteban]],'The vote is stored with the stable player ID');
     await m.locator('#vote-close').click();
     assert.equal(await m.locator('[data-award="mvp"] .at-tag').textContent(),'1 voto','The leader shows its votes');
-    const turnout=(await m.locator('#turnout').textContent()).replace(/\s+/g,'');
-    // Habilitados: las personas anotadas (mismo nombre y mismo acceso es la misma persona).
-    const eligible=(await backend.db.query("select count(distinct (case when coalesce(owner,'')<>'' then owner else team||'_'||pos end)||'|'||lower(btrim(name)))::int n from players where team in (0,1) and name<>''")).rows[0].n;
-    assert.ok(eligible>1);assert.equal(turnout,`Yavotaron1/${eligible}`,'Turnout shows voters over everyone registered in a team');
+    assert.equal(await m.locator('#turnout').textContent(),'Ya votó 1 persona','Shows how many people voted, with no total');
     // "Mejor árbitro": solo se vota al árbitro.
     await m.locator('[data-award="arbitro"]').click();
     assert.deepEqual(await m.locator('[data-vote-player]').evaluateAll(b=>b.map(x=>x.dataset.votePlayer)),['Pablo'],'Only the referee is a candidate');
@@ -321,7 +318,7 @@ async function main(){
     await o.locator('#vote-sent').waitFor();
     assert.deepEqual((await backend.db.query("select category,player_id::text from award_votes where category='lujo'")).rows.map(r=>r.category),['lujo'],'Anyone can vote from any device');
     await o.locator('#vote-close').click();
-    assert.match((await o.locator('#turnout').textContent()).replace(/\s+/g,''),new RegExp(`^Yavotaron2/${eligible}$`),'Turnout counts every device that voted');
+    assert.equal(await o.locator('#turnout').textContent(),'Ya votaron 2 personas','Every device that voted counts');
     await o.locator('[data-award="lujo"]').click();
     assert.equal(await o.locator('[data-vote-player]:not([disabled])').count(),0,'One vote per category per device');
     await o.locator('#vote-close').click();await outsider.context.close();
