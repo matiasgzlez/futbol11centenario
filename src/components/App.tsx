@@ -6,6 +6,7 @@ import { ChatScreen } from "./ChatScreen";
 import { Home } from "./Home";
 import { CasShield, UtnLogo } from "./Logos";
 import { PlayerDialog } from "./PlayerDialog";
+import { ResultsScreen, TrophyIcon } from "./ResultsScreen";
 import { SegmentedControl } from "./SegmentedControl";
 import { Squad } from "./Squad";
 
@@ -23,19 +24,21 @@ export function App() {
   // Comentarios solo existe para el plantel y el admin: el público ni ve la opción.
   const chat = canSeeChat();
   useEffect(() => { if (!chat && ui.screen === "chat") setUi({ screen: "home", back: "home" }); }, [chat, ui.screen]);
-  // El switch del centro: Equipo 1 · Equipo 2 · Apuestas · (Comentarios).
-  const value = ui.screen === "squad" ? String(ui.view) : ui.screen === "bets" ? "bets" : ui.screen === "chat" ? "chat" : null;
-  const onValue = (v: string) => { if (v === "0" || v === "1") showTeam(Number(v) as 0 | 1); else go(v as "bets" | "chat"); };
+  // El switch del centro: Resultados · Equipo 1 · Equipo 2 · Apuestas · (Comentarios). En el celu, rótulos cortos.
+  const value = ui.screen === "squad" ? String(ui.view) : ui.screen === "bets" || ui.screen === "chat" || ui.screen === "results" ? ui.screen : null;
+  const onValue = (v: string) => { if (v === "0" || v === "1") showTeam(Number(v) as 0 | 1); else go(v as "bets" | "chat" | "results"); };
+  const lbl = (long: string, short: string) => <><span className="lbl-l">{long}</span><span className="lbl-s">{short}</span></>;
   useEffect(() => { document.body.dataset.screen = ui.screen; }, [ui.screen]);
   return <div className="app-shell">
     <header className="topbar">
       {ui.screen === "home" ? <span className="brand-lockup" role="img" aria-label="UTN por Sarmiento de Resistencia"><UtnLogo className="bl-utn" /><i>×</i><CasShield className="bl-cas" /></span> : <button type="button" className="home-btn" aria-label="Volver al inicio" onClick={() => setUi({ screen: "home", back: "home" })}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4Z" /></svg><span>Inicio</span></button>}
       <SegmentedControl label="Pantallas" value={value} onValueChange={onValue} options={[
-        { value: "0", label: <><i className="team-dot blue" />Equipo 1</> },
-        { value: "1", label: <><i className="team-dot red" />Equipo 2</> },
-        { value: "bets", id: "btn-bets", label: "Apuestas", accessory: <b id="bets-badge" className="badge">{data.bets.length}</b> },
-        ...(chat ? [{ value: "chat", id: "btn-chat", label: "Comentarios", accessory: data.chat.length ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null }] : []),
+        { value: "results", id: "btn-results", label: <><TrophyIcon className="nav-cup" />{lbl("Resultados", "Final")}</> },
+        { value: "0", label: <><i className="team-dot blue" />{lbl("Equipo 1", "Eq 1")}</> },
+        { value: "1", label: <><i className="team-dot red" />{lbl("Equipo 2", "Eq 2")}</> },
+        { value: "bets", id: "btn-bets", label: lbl("Apuestas", "Prode"), accessory: <b id="bets-badge" className="badge">{data.bets.length}</b> },
+        ...(chat ? [{ value: "chat", id: "btn-chat", label: lbl("Comentarios", "Chat"), accessory: data.chat.length ? <b id="chat-badge" className="badge">{data.chat.length}</b> : null }] : []),
       ]} />
       <div className="top-actions">
         <button type="button" className="top-icon" id="btn-invite" aria-label="Copiar enlace del partido" title="Copiar enlace" onClick={() => void copyLink()}>
@@ -52,6 +55,7 @@ export function App() {
       <Squad />
       <BetsScreen />
       {chat && <ChatScreen />}
+      <ResultsScreen />
     </main>
     <PlayerDialog />
     <AdminDialog open={admin} onClose={closeAdmin} />

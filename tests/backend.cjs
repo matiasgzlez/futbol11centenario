@@ -50,6 +50,12 @@ async function createBackend(){
     if(name==='admin_list_chat_messages'){
       return (await db.query('select * from public.admin_list_chat_messages($1,$2)',[args.admin_pass,args.max_rows??500])).rows;
     }
+    if(name==='centenario_award_state'){
+      return (await db.query('select public.centenario_award_state() as s')).rows[0].s;
+    }
+    if(name==='save_centenario_vote'){
+      return (await db.query('select public.save_centenario_vote($1,$2) as s',[args.award??null,args.player??null])).rows[0].s;
+    }
     if(name==='admin_save_centenario_player'){
       const params=[args.admin_pass,args.source_team,args.source_pos,args.target_team,args.target_pos,args.player_name,args.player_photo,args.captain];
       return (await db.query(`select * from public.admin_save_centenario_player(${params.map((_,i)=>'$'+(i+1)).join(',')})`,params)).rows;

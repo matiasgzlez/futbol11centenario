@@ -3,13 +3,14 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { canonicalBets, getSlot, isMine, isSquadMember, mapBetRow, refreshBetNames, allPlayers, COACH, SUBS, subIndex, type Bet, type ChatMsg, type Player, type Squads, type StatId } from "./game";
+import { awardsClosed, mapAwards, NO_AWARDS, type Awards } from "./results";
 
 const SUPABASE_URL = "https://xeukyzwstqbaciugubtf.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhldWt5endzdHFiYWNpdWd1YnRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA5NzM1NzAsImV4cCI6MjEwNjU0OTU3MH0.mP_dWBirPW8XJfJUeiLnrDZQqyVgMkuGvYrsRDj9yUU";
-const K = "f11c", K_SUBS = "f11_subs", K_REF = "f11_ref", K_COACH = "f11_coach", K_CHAT = "f11_chat", K_BETS = "f11_bets";
+const K = "f11c", K_SUBS = "f11_subs", K_REF = "f11_ref", K_COACH = "f11_coach", K_CHAT = "f11_chat", K_BETS = "f11_bets", K_AWARDS = "f11_awards";
 /** Comentarios que se cargan en la tribuna (los más recientes). */
 const CHAT_LIMIT = 500;
-type Table = "players" | "chat_messages" | "bets";
+type Table = "players" | "chat_messages" | "bets" | "awards";
 
 function readCache<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }
@@ -23,7 +24,7 @@ function readTeams(key: string, size: number): Player[][] {
 const emptyTeams = (size: number): Player[][] => [0, 1].map(() => Array.from({ length: size }, () => ({})));
 
 export interface Status { label: string; bad: boolean; detail: string }
-export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; me: string; status: Status; ready: Record<Table, boolean> }
+export interface DataState extends Squads { chat: ChatMsg[]; bets: Bet[]; awards: Awards; me: string; status: Status; ready: Record<Table, boolean> }
 
 // ---------- Rescate de boletas ----------
 // El 1/12 se borraron las boletas de la base al pasar al triangular. Cada celular guarda una copia
@@ -49,8 +50,10 @@ let data: DataState = {
   ...initial,
   chat: Array.isArray(cachedChat) ? cachedChat : [],
   bets: refreshBetNames(canonicalBets(Array.isArray(readCache(K_BETS, [])) ? readCache<unknown[]>(K_BETS, []) : []), initial),
+  // La caché solo sirve para mostrar algo al abrir; un voto se confirma con la respuesta de la base.
+  awards: mapAwards(readCache<unknown>(K_AWARDS, null)) ?? NO_AWARDS,
   me: "", status: { label: "Conectando…", bad: false, detail: "Tocá para actualizar los datos compartidos" },
-  ready: { players: false, bets: false, chat_messages: false },
+  ready: { players: false, bets: false, chat_messages: false, awards: false },
 };
 const listeners = new Set<() => void>();
 function setData(patch: Partial<DataState>) {
@@ -63,7 +66,7 @@ const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listen
 export const useData = () => useSyncExternalStore(subscribe, () => data);
 
 // ---------- Interfaz ----------
-export type Screen = "home" | "squad" | "bets" | "chat";
+export type Screen = "home" | "squad" | "bets" | "chat" | "results";
 export interface UiState { screen: Screen; back: "home" | "squad"; view: 0 | 1; inspected: [number, number] | null; player: [number, number] | null; toast: string; toastId: number }
 let ui: UiState = { screen: "home", back: "home", view: 0, inspected: null, player: null, toast: "", toastId: 0 };
 const uiListeners = new Set<() => void>();
@@ -137,6 +140,7 @@ function forgetChat() {
 export const canSeeChat = () => isAdmin() || isSquadMember(data, data.me);
 function setChat(chat: ChatMsg[]) { if (JSON.stringify(chat) === JSON.stringify(data.chat)) return; writeCache(K_CHAT, chat); setData({ chat }); }
 function setBets(bets: Bet[]) { writeCache(K_BETS, bets); setData({ bets }); }
+function setAwards(awards: Awards) { if (JSON.stringify(awards) === JSON.stringify(data.awards)) return; writeCache(K_AWARDS, awards); setData({ awards }); }
 
 // ---------- Sincronización ----------
 let syncing: Promise<void> | null = null, syncAgain = false, syncTimer = 0, stateRevision = 0;
@@ -149,10 +153,12 @@ export async function sync(): Promise<void> {
     const revision = stateRevision;
     // El público ni siquiera pide los comentarios: para él la tribuna no existe.
     const wantChat = canSeeChat();
-    const tables: Table[] = wantChat ? ["players", "chat_messages", "bets"] : ["players", "bets"];
+    // Los Awards los ve todo el mundo: solo totales (cada voto es anónimo) y los votos propios.
+    const tables: Table[] = wantChat ? ["players", "chat_messages", "bets", "awards"] : ["players", "bets", "awards"];
     const requests = await Promise.allSettled(tables.map(table =>
       table === "players" ? client.from("players").select("*")
       : table === "bets" ? client.from("bets").select("*").order("created_at", { ascending: false })
+      : table === "awards" ? client.rpc("centenario_award_state")
       // El admin lee todos por RPC; el plantel, con la política "chat leer".
       : isAdmin() ? client.rpc("admin_list_chat_messages", { admin_pass: adminPass(), max_rows: CHAT_LIMIT })
       : client.from("chat_messages").select("*").order("created_at", { ascending: false }).limit(CHAT_LIMIT)));
@@ -162,9 +168,11 @@ export async function sync(): Promise<void> {
     const ready = { ...data.ready };
     requests.forEach((result, i) => {
       const table = tables[i];
-      if (result.status === "rejected" || result.value.error || !Array.isArray(result.value.data)) { ready[table] = false; failures.push(table); return; }
+      const awards = table === "awards" && result.status === "fulfilled" && !result.value.error ? mapAwards(result.value.data) : null;
+      if (result.status === "rejected" || result.value.error || (table === "awards" ? !awards : !Array.isArray(result.value.data))) { ready[table] = false; failures.push(table); return; }
       ready[table] = true;
-      const rows = result.value.data;
+      if (awards) { setAwards(awards); return; }
+      const rows = result.value.data as unknown[];
       if (table === "players") replacePlayers(rows);
       if (table === "chat_messages") setChat([...rows].reverse().map(mapChat));
       if (table === "bets") setBets(canonicalBets(rows));
@@ -173,7 +181,7 @@ export async function sync(): Promise<void> {
     if (JSON.stringify(ready) !== JSON.stringify(data.ready)) setData({ ready });
     // Si con los jugadores recién leídos resulta que es del plantel, ahora sí se leen los comentarios.
     if (!wantChat && canSeeChat()) scheduleSync();
-    const labels: Record<Table, string> = { players: "jugadores", chat_messages: "chat", bets: "Prode" };
+    const labels: Record<Table, string> = { players: "jugadores", chat_messages: "chat", bets: "Prode", awards: "Awards" };
     connectionStatus(failures.length === tables.length ? "Sin conexión" : failures.length ? "Conexión parcial" : "Al día", !!failures.length,
       failures.length ? "No se pudieron cargar: " + failures.map(t => labels[t]).join(", ") + ". Tocá para reintentar." : "Datos compartidos actualizados. Tocá para actualizar.");
   })();
@@ -194,7 +202,7 @@ export function startRealtime() {
     db.channel(table + "_ch").on("postgres_changes" as never, { event: "*", schema: "public", table }, scheduleSync).subscribe();
   }
   liveCh = db.channel("centenario_live", { config: { broadcast: { self: false } } });
-  for (const event of ["chat_msg", "chat_msg_del", "new_bet", "del_bet", "player_extra"]) liveCh.on("broadcast", { event }, handleLiveNotice);
+  for (const event of ["chat_msg", "chat_msg_del", "new_bet", "del_bet", "player_extra", "votes"]) liveCh.on("broadcast", { event }, handleLiveNotice);
   liveCh.subscribe(status => { if (status === "SUBSCRIBED") scheduleSync(); });
 }
 async function requireShared(table: Table) {
@@ -293,6 +301,27 @@ export async function deleteBet(id: string) {
   } finally { deleting.delete(id); }
 }
 export const slotOf = (t: number, i: number) => getSlot(data, t, i);
+
+// ---------- Centenario Awards ----------
+/** Vota en una categoría. El voto es definitivo; las categorías que faltan se votan cuando quieras.
+ *  Solo vota el plantel (jugadores y DT anotados), como en los comentarios. */
+let voting = false;
+export async function saveVote(category: string, playerId: string) {
+  if (voting) throw new Error("Se está guardando otro voto. Esperá un segundo.");
+  voting = true;
+  try {
+    const client = await requireShared("awards");
+    if (awardsClosed(data.awards)) throw new Error("Las votaciones ya cerraron.");
+    if (data.awards.mine[category]) throw new Error("Ya votaste en esta categoría. El voto no se puede cambiar.");
+    if (!isSquadMember(data, data.me)) throw new Error("Solo votan los jugadores y DT anotados en un equipo.");
+    const { data: state, error } = await client.rpc("save_centenario_vote", { award: category, player: playerId });
+    if (error) throw new Error(backendError(error));
+    const saved = mapAwards(state);
+    if (!saved || saved.mine[category] !== playerId) throw new Error("No se confirmó tu voto. Volvé a intentar.");
+    stateRevision++;
+    setAwards(saved); broadcast("votes", { category });
+  } finally { voting = false; }
+}
 
 // ---------- Administración ----------
 // La clave no está en el código: la valida Supabase (centenario_es_admin) y este navegador

@@ -1,3 +1,4 @@
 @import "tailwindcss";
 /* Estilos propios en la capa components: las utilidades de Tailwind (switch) tienen prioridad. */
 @import "./styles/app.css" layer(components);
+@import "./styles/results.css" layer(components);

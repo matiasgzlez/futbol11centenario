@@ -102,6 +102,19 @@ export function teamPlayers(sq: Squads, t: number) {
     .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${t}_${p.pos}` }));
 }
 export type ListedPlayer = ReturnType<typeof teamPlayers>[number];
+/** DT anotados, con la misma forma que los jugadores de la lista (para votarlos en los Awards). */
+export function teamCoaches(sq: Squads): ListedPlayer[] {
+  return [0, 1].map(t => ({ ...(sq.coach[t] || {}), t, pos: COACH }))
+    .filter(p => typeof p.n === "string" && p.n.trim())
+    .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${p.t}_${COACH}` }));
+}
+/** Foto del árbitro de la portada, para cuando no subió una propia. */
+export const REFEREE_PHOTO = "/assets/arbitro.jpg";
+/** El árbitro, si está anotado, con la misma forma que los jugadores de la lista (para votarlo en los Awards). */
+export function teamReferee(sq: Squads): ListedPlayer[] {
+  const r = sq.referee || {};
+  return typeof r.n === "string" && r.n.trim() ? [{ ...r, n: r.n.trim(), f: r.f || REFEREE_PHOTO, t: 2, pos: 0, key: r.id || "2_0" }] : [];
+}
 export const allPlayers = (sq: Squads) => [...teamPlayers(sq, 0), ...teamPlayers(sq, 1)];
 
 export function teamAvg(sq: Squads, bets: Bet[], t: number) {

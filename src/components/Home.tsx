@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { allPlayers, topPlayers, V } from "../lib/game";
+import { allPlayers, isSquadMember, topPlayers, V } from "../lib/game";
+import { AWARDS, AWARDS_NAME, MATCHES, awardsClosed, countdownParts, photoUrl } from "../lib/results";
 import { go, openPlayer, showTeam, useData, useUi } from "../lib/store";
 import { Avatar, CardView, FutCard } from "./FutCard";
 import { useDialog } from "./PlayerDialog";
+import { AwardsMark } from "./AwardsMark";
 
 const MAPS = "https://www.google.com/maps/place/Estadio+Centenario+-+C.A.+Sarmiento+de+Resistencia/@-27.4426378,-59.0133138,17z/data=!3m1!4b1!4m6!3m5!1s0x94450c783ef7a051:0xcd239a4a8f9ad665!8m2!3d-27.4426378!4d-59.0107389!16s%2Fg%2F1tfcv9pc!5m1!1e4";
 
@@ -21,7 +23,8 @@ export function Home() {
         <h1 className="sr-only">UTN contra Sarmiento de Resistencia</h1>
         <p className="home-title">El partido<br />del año</p>
         <div className="home-meta">
-          <span className="meta-date"><b>Sábado 5/12</b> · <b>17 hs</b></span>
+          <button type="button" className="meta-date meta-final" id="home-final" onClick={() => go("results")}>
+            <small>Final<span className="mf-date"> · Sábado 5/12</span></small><span>{MATCHES.map((m, k) => <b key={m.n} className={k ? "mf-minor" : undefined}>{m.s[0]}–{m.s[1]}</b>)}</span></button>
           <a className="meta-place" href={MAPS} target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.6" /></svg>
             <span>Estadio Centenario<small>Cómo llegar<em className="meta-park-inline"> · Estacionamiento adentro</em></small></span>
@@ -35,6 +38,8 @@ export function Home() {
           {STAFF.map((m, k) => <StaffCard key={m.name} m={m} onOpen={el => { staffOrigin = el.querySelector(".fut")?.getBoundingClientRect() ?? null; setStaff(k); }} />)}
         </div>
       </div>
+      <div className="home-center">
+      <AwardsCta active={ui.screen === "home"} />
       <div className="home-fan" role="group" aria-label="Los mejor puntuados">
         {top.length ? top.map((x, r) => <button key={`${x.t}_${x.i}_${x.p.n}`} type="button" className="fan-card" data-fan={`${x.t}_${x.i}`}
           style={{ "--off": off(r), "--abs": Math.abs(off(r)), "--r": r } as React.CSSProperties}
@@ -45,9 +50,10 @@ export function Home() {
           : [0, -1, 1, -2, 2].map((o, r) => <div key={r} className="fan-card ghost" style={{ "--off": o, "--abs": Math.abs(o), "--r": r } as React.CSSProperties}>
             <div className="fut fut-xl empty"><div className="fut-in"><span className="fut-plus">+</span></div></div></div>)}
       </div>
+      </div>
       <div className="home-tiles">
         <TeamsBoard onOpen={() => showTeam(ui.view)} />
-        <BetTicket onOpen={() => go("bets")} />
+        <ResultsTile onOpen={() => go("results")} />
       </div>
     </div>
   </section>;
@@ -77,21 +83,43 @@ function TeamsBoard({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
-/** Boleta de Prode: muestra en vivo el marcador que más se repite. */
-function BetTicket({ onOpen }: { onOpen: () => void }) {
+/** El botón grande del medio: votar en los Awards, con la cuenta regresiva al cierre. */
+function AwardsCta({ active }: { active: boolean }) {
   const data = useData();
-  const tally: Record<string, number> = {};
-  for (const b of data.bets) tally[`${b.s0}-${b.s1}`] = (tally[`${b.s0}-${b.s1}`] || 0) + 1;
-  const fav = Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0]?.split("-");
-  const mine = !!data.me && data.bets.some(b => b.owner === data.me);
-  return <button type="button" className="tile-ticket" id="tile-bets" onClick={onOpen}>
-    <span className="ticket-paper">
-      <span className="tile-copy"><b>Apuestas</b><em>{data.bets.length ? `${data.bets.length} ${data.bets.length === 1 ? "boleta jugada" : "boletas jugadas"}` : "Todavía nadie jugó"}</em></span>
-      <span className="ticket-fav" aria-label={fav ? `Lo más votado: ${fav[0]} a ${fav[1]}` : "Sin votos"}>
-        <small>{fav ? "Lo más votado" : "Tu pronóstico"}</small>
-        <span><i>Eq 1</i><b>{fav ? fav[0] : "?"}</b><span className="dash">–</span><b>{fav ? fav[1] : "?"}</b><i>Eq 2</i></span>
-      </span>
-      <span className="ticket-stamp" aria-hidden="true">{mine ? "Editar" : "Jugar"}</span>
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  const closed = awardsClosed(data.awards, now);
+  const member = isSquadMember(data, data.me);
+  const voted = AWARDS.filter(a => data.awards.mine[a.id]).length;
+  const { h, m, s } = countdownParts(data.awards.closesAt - now);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const sub = closed ? "Mirá los ganadores"
+    : member && voted === AWARDS.length ? "Ya votaste todo · mirá cómo van"
+    : member && voted ? `Votaste ${voted} de ${AWARDS.length} · seguí votando`
+    : `${AWARDS.length} categorías · votá desde el celu`;
+  return <button type="button" className={`awards-cta${closed ? " closed" : ""}`} id="home-awards" onClick={() => go("results")}
+    style={{ "--ph": `url(${photoUrl("edicion", true)})` } as React.CSSProperties}>
+    <AwardsMark className="ac-mark" />
+    <span className="ac-copy">
+      <small>{closed ? "Los ganadores de los" : "Votá en los"}</small>
+      <b>{AWARDS_NAME} 2026</b>
+      <span className="ac-sub">{closed ? sub : <><span className="ac-clock" aria-label={`Cierra en ${h} horas y ${m} minutos`}>Cierra en <b>{pad(h)}:{pad(m)}:{pad(s)}</b></span><span className="ac-more">{sub}</span></>}</span>
+    </span>
+    <span className="ac-go" aria-hidden="true">›</span>
+  </button>;
+}
+
+/** Resultados: los dos partidos sobre la foto del partido. */
+function ResultsTile({ onOpen }: { onOpen: () => void }) {
+  return <button type="button" className="tile-results" id="tile-results" onClick={onOpen} style={{ backgroundImage: `url(${photoUrl("7220", true)})` }}>
+    <span className="tile-copy"><b>Resultados</b><em>Marcador, fotos y el Prode</em></span>
+    <span className="tr-score" aria-label={MATCHES.map(m => `Partido ${m.n}: ${m.s[0]} a ${m.s[1]}${m.note ? `, ${m.note.toLowerCase()}` : ""}`).join(". ")}>
+      {MATCHES.map((m, k) => <span key={m.n} className={k ? "minor" : "main"}><small>P{m.n}{m.note ? " · susp." : ""}</small><b>{m.s[0]}<i>–</i>{m.s[1]}</b></span>)}
     </span>
   </button>;
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cardInfo, initials, safePhoto, type Votes } from "../lib/game";
+import { cardInfo, initials, REFEREE_PHOTO, safePhoto, type Votes } from "../lib/game";
 import { useData } from "../lib/store";
 import { CasShield, UtnLogo } from "./Logos";
 
@@ -34,7 +34,7 @@ export function FutCard({ t, i, compact = false, tilt = false }: { t: number; i:
       <span className="fut-pos-lbl">{pos}</span><span className="fut-plus" /><span className="fut-free">Libre</span>
     </div></div>;
   }
-  return <CardView compact={compact} tilt={tilt} face={{ t, ovr, pos, tier, name: p.n, photo: p.f, votes: b, captain: p.c && i < 11 }} />;
+  return <CardView compact={compact} tilt={tilt} face={{ t, ovr, pos, tier, name: p.n, photo: p.f || (t === 2 ? REFEREE_PHOTO : ""), votes: b, captain: p.c && i < 11 }} />;
 }
 
 export function StatsRow({ b }: { b: Pick<Votes, "goals" | "mvp" | "defender" | "keeper" | "assist" | "cards"> }) {

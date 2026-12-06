@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { allPlayers, formatRelativeTime, MAX_PICKS, STAT_CATEGORIES, type Bet, type ListedPlayer, type StatId } from "../lib/game";
+import { KITS, photoUrl, prodeClosed } from "../lib/results";
 import { deleteBet, getData, go, notifyUser, rememberedName, saveBet, useData, useUi } from "../lib/store";
 import { FutCard } from "./FutCard";
 import { CasShield, UtnLogo } from "./Logos";
@@ -48,7 +49,9 @@ export function BetsScreen() {
   // En celular el asistente ocupa la pantalla: se esconde el switch de abajo mientras tanto.
   useEffect(() => { document.body.classList.toggle("wizard-open", wizard && active); return () => document.body.classList.remove("wizard-open"); }, [wizard, active]);
   const names = (c: StatId) => (draft.sel[c] || []).map(k => players.find(p => p.key === k)?.n).filter(Boolean) as string[];
-  const start = () => { setReached(mine ? 2 : 0); setStep(0); setCat("scorer"); setWizard(true); setTab("mine"); setFeedback({ msg: "", ok: false }); };
+  // El Prode cerró cuando arrancó el partido: las boletas se ven, pero no se arman, editan ni borran.
+  const closed = prodeClosed();
+  const start = () => { if (closed) return; setReached(mine ? 2 : 0); setStep(0); setCat("scorer"); setWizard(true); setTab("mine"); setFeedback({ msg: "", ok: false }); };
   const submit = async () => {
     if (busy) return;
     const user = draft.user.trim().slice(0, 20);
@@ -61,7 +64,7 @@ export function BetsScreen() {
     } catch (e) { setFeedback({ msg: (e as Error).message, ok: false }); } finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!mine || !confirm("¿Borrar tu boleta?")) return;
+    if (closed || !mine || !confirm("¿Borrar tu boleta?")) return;
     try { await deleteBet(mine.id); setDraft({ ...EMPTY, user: draft.user }); setFeedback({ msg: "", ok: false }); }
     catch (e) { setFeedback({ msg: (e as Error).message, ok: false }); }
   };
@@ -79,9 +82,13 @@ export function BetsScreen() {
     <div className="bets-cols">
       <div className="bets-left">
         <Ticket idPrefix="ticket" draft={showing ? draft : null} names={names} number={mine ? data.bets.length - data.bets.indexOf(mine) : data.bets.length + 1}
-          state={wizard ? "draft" : mine ? "saved" : "example"} highlight={wizard ? step : -1} printKey={printed} hideChips={wizard && reached < 2} />
+          state={wizard ? "draft" : mine ? "saved" : "example"} highlight={wizard ? step : -1} printKey={printed} hideChips={wizard && reached < 2} closed={closed} />
         <output id="bet-feedback" className={`form-feedback${feedback.ok ? " success" : ""}`}>{feedback.msg}</output>
-        {!wizard && <div className="bets-left-actions">
+        {closed ? <div className="bets-closed" id="bets-closed">
+          <b>El Prode cerró</b>
+          <p>Cerró cuando arrancó el partido. {mine ? "Tu boleta quedó guardada" : "Las boletas quedan guardadas"} para ver quién la vio.</p>
+          <button type="button" className="cta primary" id="bets-results" onClick={() => go("results")}>Ver resultados</button>
+        </div> : !wizard && <div className="bets-left-actions">
           <button type="button" className="cta primary bet-start" id="bet-start" onClick={start}>{mine ? "Editar mi boleta" : "Arrancar apuesta"}</button>
           {mine && <button type="button" className="bet-del" onClick={() => void remove()}>Borrar mi boleta</button>}
         </div>}
@@ -102,7 +109,7 @@ export function BetsScreen() {
       </div>
 
 
-      {wizard && <Wizard draft={draft} setDraft={setDraft} step={step} setStep={n => { setStep(n); setReached(r => Math.max(r, n)); }} cat={cat} setCat={setCat} players={players}
+      {wizard && !closed && <Wizard draft={draft} setDraft={setDraft} step={step} setStep={n => { setStep(n); setReached(r => Math.max(r, n)); }} cat={cat} setCat={setCat} players={players}
         busy={busy} onSubmit={() => void submit()} onClose={() => setWizard(false)} feedback={feedback.ok ? "" : feedback.msg} />}
     </div>
     <Viewer bets={data.bets} index={viewer} setIndex={setViewer} me={data.me} />
@@ -110,7 +117,7 @@ export function BetsScreen() {
 }
 
 /** Boleta impresa. En el asistente, la línea del paso actual se resalta mientras se completa. */
-function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hideChips }: { draft: Draft | null; names: (c: StatId) => string[]; number: number; state: "example" | "draft" | "saved"; highlight: number; idPrefix?: string; printKey?: number; hideChips?: boolean }) {
+function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hideChips, closed }: { draft: Draft | null; names: (c: StatId) => string[]; number: number; state: "example" | "draft" | "saved"; highlight: number; idPrefix?: string; printKey?: number; hideChips?: boolean; closed?: boolean }) {
   const id = (s: string) => (idPrefix ? `${idPrefix}-${s}` : undefined);
   const d = draft;
   const winner = !d ? "—" : d.s0 > d.s1 ? "Gana Equipo 1" : d.s0 < d.s1 ? "Gana Equipo 2" : "Empate";
@@ -137,7 +144,7 @@ function Ticket({ draft, names, number, state, highlight, idPrefix, printKey, hi
       <div className="ticket-row"><span>A nombre de</span><b className={d?.user ? "" : "nil"}>{d?.user || "—"}</b></div>
     </div>
     <footer className="ticket-bar" aria-hidden="true"><i /><small>{state === "saved" ? "GUARDADA" : state === "draft" ? "EN ARMADO" : "EJEMPLO"}</small></footer>
-    {state === "example" && <span className="ticket-stamp-ex" aria-hidden="true">Ejemplo</span>}
+    {state === "example" && <span className="ticket-stamp-ex" aria-hidden="true">{closed ? "Cerrado" : "Ejemplo"}</span>}
   </article>;
 }
 
@@ -182,9 +189,9 @@ function Wizard({ draft, setDraft, step, setStep, cat, setCat, players, busy, on
     {step === 0 && <div className="wiz-body wiz-result">
       <h3 id="wiz-title">¿Quién gana?</h3>
       <div className="winner-pick">
-        <button type="button" className={`win-btn t0${winner === "0" ? " sel" : ""}`} onClick={() => chooseWinner("0")}><span className="wb-crest" /><b>Equipo 1</b><small>Azul</small></button>
+        <button type="button" className={`win-btn t0${winner === "0" ? " sel" : ""}`} onClick={() => chooseWinner("0")}><span className="wb-crest" /><b>Equipo 1</b><small>{KITS[0].short}</small></button>
         <button type="button" className={`win-btn draw${winner === "emp" ? " sel" : ""}`} onClick={() => chooseWinner("emp")}><b>Empate</b></button>
-        <button type="button" className={`win-btn t1${winner === "1" ? " sel" : ""}`} onClick={() => chooseWinner("1")}><span className="wb-crest" /><b>Equipo 2</b><small>Rojo</small></button>
+        <button type="button" className={`win-btn t1${winner === "1" ? " sel" : ""}`} onClick={() => chooseWinner("1")}><span className="wb-crest" /><b>Equipo 2</b><small>{KITS[1].short}</small></button>
       </div>
       <div className="score-mini">
         <span>Marcador exacto (opcional)</span>
@@ -289,8 +296,13 @@ function CrtTv({ total, pct, meters, top, f0, f1, chips, leaders, leaderOf, play
           </>}
           {ch === 1 && <div className="crt-venue">
             <h3 className="crt-title"><small>La cancha:</small>Estadio<br />Centenario</h3>
-            <figure className="crt-photo"><img src="/assets/estadio.jpg" alt="Estadio Centenario de Sarmiento, en Resistencia" /></figure>
-            <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Sábado 5/12 · 17 hs · Fútbol 11</p>
+            {prodeClosed() ? <>
+              <figure className="crt-photo"><img src={photoUrl("edicion-sm")} alt="Los dos planteles juntos en el Estadio Centenario" /></figure>
+              <p className="crt-caption">Así terminó · Sábado 5/12<br />Fotos: Sando</p>
+            </> : <>
+              <figure className="crt-photo"><img src="/assets/estadio.jpg" alt="Estadio Centenario de Sarmiento, en Resistencia" /></figure>
+              <p className="crt-caption">Av. Alvear 1950 · Resistencia, Chaco<br />Sábado 5/12 · 17 hs · Fútbol 11</p>
+            </>}
           </div>}
           {award && <div className="crt-award">
             <h3 className="crt-title"><small>Premio {ch - 1} de {STAT_CATEGORIES.length}:</small>{award.icon} {award.title}</h3>
