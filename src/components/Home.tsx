@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { allPlayers, isSquadMember, topPlayers, V } from "../lib/game";
+import { allPlayers, topPlayers, V } from "../lib/game";
 import { AWARDS, AWARDS_NAME, MATCHES, awardsClosed, countdownParts, photoUrl } from "../lib/results";
 import { go, openPlayer, showTeam, useData, useUi } from "../lib/store";
 import { Avatar, CardView, FutCard } from "./FutCard";
@@ -94,13 +94,12 @@ function AwardsCta({ active }: { active: boolean }) {
     return () => clearInterval(id);
   }, [active]);
   const closed = awardsClosed(data.awards, now);
-  const member = isSquadMember(data, data.me);
   const voted = AWARDS.filter(a => data.awards.mine[a.id]).length;
   const { h, m, s } = countdownParts(data.awards.closesAt - now);
   const pad = (n: number) => String(n).padStart(2, "0");
   const sub = closed ? "Mirá los ganadores"
-    : member && voted === AWARDS.length ? "Ya votaste todo · mirá cómo van"
-    : member && voted ? `Votaste ${voted} de ${AWARDS.length} · seguí votando`
+    : voted === AWARDS.length ? "Ya votaste todo · mirá cómo van"
+    : voted ? `Votaste ${voted} de ${AWARDS.length} · seguí votando`
     : `${AWARDS.length} categorías · votá desde el celu`;
   return <button type="button" className={`awards-cta${closed ? " closed" : ""}`} id="home-awards" onClick={() => go("results")}
     style={{ "--ph": `url(${photoUrl("edicion", true)})` } as React.CSSProperties}>

@@ -61,6 +61,7 @@ export const AWARDS = [
   { id: "roja", icon: "🟥", title: "Mejor roja", ref: "A las duchas antes de tiempo. Como Beckham después de la picardía del Cholo en el '98." },
   { id: "errado", icon: "🙈", title: "Mejor errado", ref: "Más increíble que el de Higuaín en la final del 2014." },
   { id: "blooper", icon: "🤡", title: "Blooper del partido", ref: "El que va a circular en el grupo toda la semana. Y paga el asado." },
+  { id: "alcoholico", icon: "🍺", title: "Jugador alcohólico", ref: "Vino derecho del tercer tiempo. Corría con el fernet todavía en la sangre." },
   { id: "decepcion", icon: "📉", title: "Decepción", ref: "Llegó con cartel y no apareció. Le pesó la camiseta." },
   { id: "pechofrio", icon: "🥶", title: "Pecho frío", ref: "Se escondió cuando quemaba. Ni el VAR lo encontró." },
 ] as { id: string; icon: string; title: string; ref: string; pool?: "coaches" | "referee" }[];
@@ -74,7 +75,7 @@ export const candidatesFor = (a: Award, pools: Pools) => (a.pool === "coaches" ?
  *  (centenario_awards_cierre); este valor solo se usa hasta la primera respuesta. */
 export const AWARDS_CLOSES = Date.parse("2026-12-07T02:00:00Z");
 
-/** Votos confirmados por la base: totales por categoría y jugador, los votos propios y el cierre. */
+/** Votos confirmados por la base: totales por categoría y jugador, cuántos votaron, los votos propios y el cierre. */
 export interface Awards { voters: number; tally: Record<string, Record<string, number>>; mine: Record<string, string>; closesAt: number }
 export const NO_AWARDS: Awards = { voters: 0, tally: {}, mine: {}, closesAt: AWARDS_CLOSES };
 export const awardsClosed = (a: Awards, now = Date.now()) => now >= a.closesAt;

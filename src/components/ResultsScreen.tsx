@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { allPlayers, isSquadMember, squadOwners, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
+import { allPlayers, squadPeople, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
 import {
   ALBUM_URL, AWARDS, AWARDS_NAME, KITS, MATCHES, PHOTOS,
   TEAM_NAMES, awardRanking, awardsClosed, candidatesFor, closeLabel, countdownParts, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
@@ -36,9 +36,9 @@ export function ResultsScreen() {
   const active = ui.screen === "results";
   const now = useNow(active);
   const pools: Pools = { players: allPlayers(data), coaches: teamCoaches(data), referees: teamReferee(data) };
-  const member = isSquadMember(data, data.me);
   const closed = awardsClosed(data.awards, now);
-  const canVote = member && !closed;
+  // Vota cualquiera, desde cualquier dispositivo y sin decir quién es: una vez por categoría.
+  const canVote = !closed;
   const [stage, setStage] = useState<number | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
   const [video, setVideo] = useState(false);
@@ -75,9 +75,9 @@ export function ResultsScreen() {
           </div>
         </div>
 
-        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} eligible={squadOwners(data)} />
+        <Countdown closesAt={data.awards.closesAt} now={now} voters={data.awards.voters} eligible={squadPeople(data)} />
 
-        {(canVote || closed) && <div className="aw-cta" id="vote-cta">
+        <div className="aw-cta" id="vote-cta">
           {canVote && <div className="aw-progress" role="img" aria-label={`Votaste ${voted} de ${AWARDS.length} categorías`}>
             <span className="aw-progress-n"><b>{voted}</b> / {AWARDS.length} votadas</span>
             <i style={{ "--p": voted / AWARDS.length } as CSSProperties} />
@@ -85,7 +85,7 @@ export function ResultsScreen() {
           </div>}
           <button type="button" className="aw-btn" id="vote-start" onClick={() => setStage(closed || firstMissing < 0 ? 0 : firstMissing)}>
             {closed ? "Ver los ganadores" : voted === 0 ? "Empezar a votar" : missing === 0 ? "Ver cómo van" : "Seguir votando"}<span aria-hidden="true">›</span></button>
-        </div>}
+        </div>
 
         {canVote && voted > 0 && missing > 0 && <div className="at-filter" role="group" aria-label="Qué categorías mostrar">
           <button type="button" aria-pressed={!filtering} onClick={() => setOnlyMissing(false)}>Todas · {AWARDS.length}</button>
@@ -113,7 +113,7 @@ export function ResultsScreen() {
 
       <ProdeHits />
     </div>
-    <VoteStage index={stage} setIndex={setStage} canVote={canVote} closed={closed} member={member} pools={pools} />
+    <VoteStage index={stage} setIndex={setStage} canVote={canVote} closed={closed} pools={pools} />
     <PhotoViewer index={viewer} setIndex={setViewer} onClose={closeViewer} />
     {video && closed && <Suspense fallback={null}><AwardsVideo onClose={closeVideo} /></Suspense>}
   </section>;
@@ -212,8 +212,8 @@ function AwardTile({ k, cands, closed, canVote, onOpen }: { k: number; cands: Li
  * abajo las cartas de los dos equipos. Tocás una carta, confirmás abajo y pasa sola a la próxima
  * categoría que te falte. Cada voto es definitivo; las que faltan se votan cuando quieras.
  */
-function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
-  index: number | null; setIndex: (n: number | null) => void; canVote: boolean; closed: boolean; member: boolean;
+function VoteStage({ index, setIndex, canVote, closed, pools }: {
+  index: number | null; setIndex: (n: number | null) => void; canVote: boolean; closed: boolean;
   pools: Pools;
 }) {
   const data = useData();
@@ -221,18 +221,17 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
   const ref = useDialog(index !== null, close);
   const [pending, setPending] = useState<string | null>(null), [saving, setSaving] = useState(false);
   const [justVoted, setJustVoted] = useState<string | null>(null), [error, setError] = useState("");
-  const [locked, setLocked] = useState(false); // aviso para quien no está anotado en un equipo
   // Sello "Voto enviado" después de confirmar; `all` cuando ya no queda ninguna categoría.
   const [sent, setSent] = useState<{ name: string; title: string; all: boolean } | null>(null);
   const timer = useRef(0), swipe = useRef<{ x: number; y: number } | null>(null), body = useRef<HTMLDivElement>(null);
   const i = Math.min(Math.max(index ?? 0, 0), AWARDS.length - 1), a: Award = AWARDS[i];
   const mine = data.awards.mine;
   const goTo = useCallback((n: number) => {
-    clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false); setSent(null);
+    clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setSent(null);
     setIndex((n + AWARDS.length) % AWARDS.length);
   }, [setIndex]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => { if (index === null) { clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false); setSent(null); } }, [index]);
+  useEffect(() => { if (index === null) { clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setSent(null); } }, [index]);
   useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [i]);
   // La carta elegida siempre a la vista: la barra de confirmar puede taparla.
   useEffect(() => {
@@ -248,8 +247,7 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
   const cands = candidatesFor(a, pools);
   const groups = a.pool === "referee" ? [2] : [0, 1], who = a.pool === "coaches" ? "DT" : a.pool === "referee" ? "árbitro" : "jugadores";
   const votedId = mine[a.id], voted = cands.find(p => p.id === votedId);
-  // Solo vota el plantel. A los demás, tocar una carta no la elige: les avisa por qué no pueden votar.
-  const selectable = !closed && !votedId;
+  const selectable = canVote && !votedId;
   const showCounts = !canVote || !!votedId; // los votos de cada carta se ven después de votar (o si no podés votar)
   const tally = data.awards.tally[a.id] || {};
   const rank = awardRanking(data.awards, a.id, cands), top = rank[0];
@@ -281,7 +279,6 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
   };
   const hint = voted ? <>✓ Voto enviado: <b>{voted.n}</b></>
     : closed ? "La votación cerró"
-    : !member ? "Solo votan los jugadores anotados en un equipo"
     : a.pool === "coaches" ? "Tocá un DT para votarlo" : a.pool === "referee" ? "Tocá al árbitro para votarlo" : "Tocá una carta para votar";
   return <dialog ref={ref} className="vote-stage aw-world" aria-labelledby="vote-title">
     {index !== null && <>
@@ -309,11 +306,7 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
                 className={`vs-card${isMine ? " sel" : ""}${isPending ? " pending" : ""}${justVoted === p.key ? " flash" : ""}${(votedId && !isMine) || (pending && !isPending) ? " dim" : ""}`}
                 aria-pressed={isMine || isPending} disabled={!selectable || !p.id || saving}
                 aria-label={`${p.n}${isMine ? ", tu voto" : isPending ? ", elegido" : ""}${showCounts ? `, ${votesLabel(n)}` : ""}`}
-                onClick={() => {
-                  setError("");
-                  if (!canVote) { setLocked(true); navigator.vibrate?.(30); return; }
-                  setPending(isPending ? null : p.key);
-                }}>
+                onClick={() => { setError(""); setPending(isPending ? null : p.key); }}>
                 <span className="vs-fut"><FutCard t={p.t} i={p.pos} compact /></span>
                 <span className="vs-band">{isMine ? "Tu voto" : isPending ? "Elegido" : p.n}</span>
                 {showCounts && n > 0 && <span className="vs-votes" aria-hidden="true">{votesLabel(n)}</span>}
@@ -333,10 +326,7 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
           <button type="button" className="aw-btn" id="vote-done" onClick={close}>Listo<span aria-hidden="true">›</span></button>
         </> : <p>Pasando a la que te falta…</p>}
       </div>}
-      {locked && !canVote && !closed ? <div className="vs-confirm locked" id="vote-locked" role="alert">
-        <span className="vs-cq"><small>No podés votar</small><b>No te anotaste desde este dispositivo</b><em>o no estás registrado en ningún equipo.</em></span>
-        <button type="button" className="vs-cancel" aria-label="Cerrar aviso" onClick={() => setLocked(false)}>✕</button>
-      </div> : chosen && selectable && canVote ? <div className="vs-confirm" role="group" aria-label="Confirmar voto">
+      {chosen && selectable ? <div className="vs-confirm" role="group" aria-label="Confirmar voto">
         <span className="vs-cq"><small>Votar a</small><b>{chosen.n}</b><em>{a.title} · no se puede cambiar</em></span>
         <button type="button" className="vs-cancel" aria-label="Elegir otro" onClick={() => setPending(null)}>✕</button>
         <button type="button" className="vs-ok" id="vote-confirm" disabled={saving} onClick={() => void confirm()}>{saving ? "Guardando" : "Votar"}</button>

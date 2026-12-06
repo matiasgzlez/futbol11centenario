@@ -58,12 +58,6 @@ export function isMine(sq: Squads, me: string, t: number, i: number) {
 
 /** Tiene un lugar (titular, suplente o DT) en el Equipo 1 o 2: solo así puede ver y mandar comentarios.
  *  Es solo para la interfaz: quien decide es la política "chat leer" de Supabase. */
-/** Accesos habilitados para votar los Awards: cada navegador con un lugar anotado (titular, suplente o DT) en el Equipo 1 o el 2. */
-export function squadOwners(sq: Squads) {
-  const owners = new Set<string>();
-  for (const t of [0, 1]) for (const p of [...sq.S[t], ...sq.subs[t], sq.coach[t] || {}]) if (p.n && p.o) owners.add(p.o);
-  return owners.size;
-}
 export function isSquadMember(sq: Squads, me: string) {
   if (!me) return false;
   return [0, 1].some(t => [...sq.S[t], ...sq.subs[t], sq.coach[t] || {}].some(p => !!p.n && p.o === me));
@@ -113,6 +107,16 @@ export function teamCoaches(sq: Squads): ListedPlayer[] {
   return [0, 1].map(t => ({ ...(sq.coach[t] || {}), t, pos: COACH }))
     .filter(p => typeof p.n === "string" && p.n.trim())
     .map(p => ({ ...p, n: p.n!.trim(), key: p.id || `${p.t}_${COACH}` }));
+}
+/**
+ * Cuántas personas están anotadas en el Equipo 1 o el 2 (titulares, suplentes y DT), para el
+ * "votaron 15/37" de los Awards. Los lugares con el mismo nombre cargados desde el mismo acceso son
+ * la misma persona (por ejemplo, alguien anotado como suplente y como DT).
+ */
+export function squadPeople(sq: Squads) {
+  const seen = new Set<string>();
+  for (const p of [...allPlayers(sq), ...teamCoaches(sq)]) seen.add(`${p.o ? `o:${p.o}` : `s:${p.key}`}|${p.n.toLowerCase()}`);
+  return seen.size;
 }
 /** Foto del árbitro de la portada, para cuando no subió una propia. */
 export const REFEREE_PHOTO = "/assets/arbitro.jpg";

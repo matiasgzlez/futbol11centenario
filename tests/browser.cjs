@@ -281,7 +281,7 @@ async function main(){
     for(const [k,v] of Object.entries({'p1-t0':'2','p1-t1':'3','p2-t0':'7','p2-t1':'3'}))assert.equal(await m.locator(`[data-score="${k}"]`).textContent(),v,`Score ${k}`);
     assert.match(await m.locator('.mx [data-match="2"]').textContent(),/inclemencias climáticas/,'Match 2 shows it was suspended');
     assert.ok(await m.locator('.mx [data-match="1"]').evaluate(e=>e.getBoundingClientRect().height)>await m.locator('.mx [data-match="2"]').evaluate(e=>e.getBoundingClientRect().height),'Match 1 is the big one');
-    assert.equal(await m.locator('.award-tile').count(),24,'24 categories');
+    assert.equal(await m.locator('.award-tile').count(),25,'25 categories');
     await checkWidth(m);
     assert.equal(await m.locator('.res-scroll').evaluate(e=>e.scrollWidth>e.clientWidth),false,'Results fit the phone');
     await m.locator('#btn-bets').click();await m.locator('#bets-closed').waitFor();
@@ -302,8 +302,9 @@ async function main(){
     await m.locator('#vote-close').click();
     assert.equal(await m.locator('[data-award="mvp"] .at-tag').textContent(),'1 voto','The leader shows its votes');
     const turnout=(await m.locator('#turnout').textContent()).replace(/\s+/g,'');
-    const eligible=(await backend.db.query("select count(distinct owner)::int n from players where team in (0,1) and name<>'' and owner is not null and owner<>''")).rows[0].n;
-    assert.equal(turnout,`Yavotaron1/${eligible}`,'Turnout shows voters over everyone registered in a team');
+    // Habilitados: las personas anotadas (mismo nombre y mismo acceso es la misma persona).
+    const eligible=(await backend.db.query("select count(distinct (case when coalesce(owner,'')<>'' then owner else team||'_'||pos end)||'|'||lower(btrim(name)))::int n from players where team in (0,1) and name<>''")).rows[0].n;
+    assert.ok(eligible>1);assert.equal(turnout,`Yavotaron1/${eligible}`,'Turnout shows voters over everyone registered in a team');
     // "Mejor árbitro": solo se vota al árbitro.
     await m.locator('[data-award="arbitro"]').click();
     assert.deepEqual(await m.locator('[data-vote-player]').evaluateAll(b=>b.map(x=>x.dataset.votePlayer)),['Pablo'],'Only the referee is a candidate');
@@ -311,15 +312,18 @@ async function main(){
     await m.setViewportSize({width:320,height:640});await checkWidth(m);
     assert.equal(await m.locator('.res-scroll').evaluate(e=>e.scrollWidth>e.clientWidth),false,'Results fit a small phone');
     await m.screenshot({path:path.join(output,'mobile-results.png')});
-    // Alguien sin lugar en un equipo ve los votos y puede elegir, pero no votar.
+    // Vota cualquiera, desde cualquier celu y sin decir quién es: también alguien sin lugar en un equipo.
     const outsider=await context(crypto.randomUUID(),{width:390,height:844},null,AFTER),o=outsider.page;
     await o.locator('#btn-results').click();
-    assert.equal(await o.locator('#vote-start').count(),0,'Only the squad gets the vote button');
     assert.equal(await o.locator('[data-award="mvp"] .at-tag').textContent(),'1 voto','Totals are public');
     await o.locator('[data-award="lujo"]').click();await o.locator('[data-vote-player="Nico"]').click();
-    await o.locator('#vote-locked').waitFor();
-    assert.match(await o.locator('#vote-locked').textContent(),/No te anotaste desde este dispositivo.*no estás registrado en ningún equipo/,'Outsiders are told why they cannot vote');
-    assert.equal(await o.locator('.vs-card.pending').count(),0,'Outsiders cannot pick a card');assert.equal(await o.locator('#vote-confirm').count(),0,'Outsiders cannot vote');
+    await o.locator('.vs-card.pending').waitFor();await o.locator('#vote-confirm').click();
+    await o.locator('#vote-sent').waitFor();
+    assert.deepEqual((await backend.db.query("select category,player_id::text from award_votes where category='lujo'")).rows.map(r=>r.category),['lujo'],'Anyone can vote from any device');
+    await o.locator('#vote-close').click();
+    assert.match((await o.locator('#turnout').textContent()).replace(/\s+/g,''),new RegExp(`^Yavotaron2/${eligible}$`),'Turnout counts every device that voted');
+    await o.locator('[data-award="lujo"]').click();
+    assert.equal(await o.locator('[data-vote-player]:not([disabled])').count(),0,'One vote per category per device');
     await o.locator('#vote-close').click();await outsider.context.close();
     // Al cerrar la votación ya no se vota y se ven los ganadores.
     await backend.db.exec("create or replace function public.centenario_awards_cierre() returns timestamptz language sql stable set search_path = '' as $$ select now() - interval '1 minute' $$");

@@ -303,8 +303,8 @@ export async function deleteBet(id: string) {
 export const slotOf = (t: number, i: number) => getSlot(data, t, i);
 
 // ---------- Centenario Awards ----------
-/** Vota en una categoría. El voto es definitivo; las categorías que faltan se votan cuando quieras.
- *  Solo vota el plantel (jugadores y DT anotados), como en los comentarios. */
+/** Vota en una categoría. Vota cualquiera, desde cualquier dispositivo y sin decir quién es: cada
+ *  dispositivo, una vez por categoría. El voto es definitivo; las categorías que faltan se votan cuando quieras. */
 let voting = false;
 export async function saveVote(category: string, playerId: string) {
   if (voting) throw new Error("Se está guardando otro voto. Esperá un segundo.");
@@ -313,7 +313,6 @@ export async function saveVote(category: string, playerId: string) {
     const client = await requireShared("awards");
     if (awardsClosed(data.awards)) throw new Error("Las votaciones ya cerraron.");
     if (data.awards.mine[category]) throw new Error("Ya votaste en esta categoría. El voto no se puede cambiar.");
-    if (!isSquadMember(data, data.me)) throw new Error("Solo votan los jugadores y DT anotados en un equipo.");
     const { data: state, error } = await client.rpc("save_centenario_vote", { award: category, player: playerId });
     if (error) throw new Error(backendError(error));
     const saved = mapAwards(state);

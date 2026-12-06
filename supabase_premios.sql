@@ -2,17 +2,16 @@
 -- Ejecutar en el SQL Editor del proyecto Supabase. Se puede volver a ejecutar: no borra votos.
 -- supabase_reparacion.sql ya incluye este mismo bloque.
 --
--- Solo vota el plantel (jugadores y DT anotados en un equipo), un voto por categoría, hasta el
--- domingo 6/12 a las 23 hs (ver centenario_awards_cierre).
+-- Vota cualquiera, desde cualquier dispositivo y sin decir quién es: un voto por categoría por
+-- dispositivo, hasta el domingo 6/12 a las 23 hs (ver centenario_awards_cierre).
 -- Cada voto es definitivo; las categorías que faltan se pueden votar en cualquier momento.
--- Los votos son anónimos: la tabla no se puede leer desde la API. Si se pudiera, el hash del
--- dueño coincidiría con players.owner y se sabría quién votó a quién como "pecho frío".
--- La web solo recibe los totales y los votos propios, por centenario_award_state().
--- Necesita centenario_es_del_plantel(), de supabase_comentarios_equipo.sql (o de la reparación).
+-- Los votos son anónimos: la tabla no se puede leer desde la API. La web recibe solo los totales,
+-- cuántos votaron y los votos propios, por centenario_award_state().
+-- Necesita centenario_owner(), que crea supabase_reparacion.sql (ya está en producción).
 begin;
 do $$ begin
-  if to_regprocedure('public.centenario_es_del_plantel()') is null then
-    raise exception 'Primero ejecutá supabase_comentarios_equipo.sql: los Awards los vota solo el plantel.';
+  if to_regprocedure('public.centenario_owner()') is null then
+    raise exception 'Primero ejecutá supabase_reparacion.sql: falta centenario_owner().';
   end if;
 end $$;
 
@@ -31,7 +30,7 @@ revoke all on public.award_votes from anon, authenticated;
 create or replace function public.centenario_awards_cierre() returns timestamptz
 language sql immutable set search_path = '' as $$ select timestamptz '2026-12-06 23:00:00-03' $$;
 
--- Totales por categoría y jugador, cantidad de votantes, los votos de quien consulta y el cierre.
+-- Totales por categoría y jugador, cuántos dispositivos votaron, los votos de quien consulta y el cierre.
 -- Con un acceso inválido devuelve los totales y "mine" vacío, sin error.
 create or replace function public.centenario_award_state() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -40,9 +39,7 @@ declare
   h text := case when char_length(token) between 16 and 200 then encode(sha256(convert_to(token,'UTF8')),'hex') end;
 begin
   return jsonb_build_object(
-    -- Votaron: accesos que siguen anotados en el Equipo 1 o el 2 (así nunca supera a los habilitados).
-    'voters', (select count(distinct a.owner) from public.award_votes a
-      where exists (select 1 from public.players p where p.owner = a.owner and p.team in (0,1) and p.name <> '')),
+    'voters', (select count(distinct a.owner) from public.award_votes a),
     'tally', coalesce((
       select jsonb_object_agg(t.category, t.players) from (
         select c.category, jsonb_object_agg(c.player_id::text, c.votes) as players from (
@@ -55,18 +52,16 @@ begin
   );
 end $$;
 
--- Vota en una categoría. Cada voto es definitivo, pero las categorías que faltan se pueden
--- votar en cualquier momento. Solo vota el plantel (titulares, suplentes y DT del Equipo 1 o 2)
--- y solo se puede votar a quien está anotado: titulares y suplentes en casi todas las categorías,
--- los DT solo en "tecnico" y el árbitro solo en "arbitro". Se vota por el identificador estable.
+-- Vota en una categoría. Vota cualquiera, desde cualquier dispositivo y sin decir quién es: cada
+-- dispositivo vota una sola vez por categoría. Cada voto es definitivo, pero las categorías que
+-- faltan se pueden votar en cualquier momento. Solo se puede votar a quien está anotado: titulares
+-- y suplentes en casi todas las categorías, los DT solo en "tecnico" y el árbitro solo en "arbitro".
+-- Se vota por el identificador estable.
 create or replace function public.save_centenario_vote(award text, player text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare h text := public.centenario_owner(); pid uuid;
 begin
   if now() >= public.centenario_awards_cierre() then raise exception 'Las votaciones ya cerraron.'; end if;
-  if not public.centenario_es_del_plantel() then
-    raise exception 'Solo votan los jugadores y DT anotados en un equipo.';
-  end if;
   if award is null or award !~ '^[a-z]{2,24}$' then raise exception 'Categoría inválida.'; end if;
   select p.player_id into pid from public.players p
     where p.name <> '' and p.player_id is not null and p.player_id::text = player

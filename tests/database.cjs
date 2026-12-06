@@ -134,12 +134,12 @@ async function runDatabaseTests(){
     assert.equal(afterMove.name,'Movido por admin');
     assert.equal(afterMove.owner,hash(tokenB),'Admin move keeps original owner');
 
-    // Centenario Awards: solo vota el plantel, un voto definitivo por categoría, en cualquier momento.
+    // Centenario Awards: vota cualquiera, desde cualquier dispositivo, un voto definitivo por categoría.
     const premios=fs.readFileSync(path.join(__dirname,'..','supabase_premios.sql'),'utf8');
     await db.exec(premios);await db.exec(premios);
     const pid=async(team,pos)=>(await db.query('select player_id::text as id from players where team=$1 and pos=$2',[team,pos])).rows[0].id;
-    const figura=await pid(1,3),pecho=await pid(0,11),dt=await pid(1,16);
-    assert.ok(figura&&pecho&&dt);
+    const figura=await pid(1,3),pecho=await pid(0,11),dt=await pid(1,16),arbitro=await pid(2,0);
+    assert.ok(figura&&pecho&&dt&&arbitro,'Everyone has a stable ID');
     const vote=(award,player,token)=>rpc('save_centenario_vote',{award,player},token);
     const stateOf=token=>rpc('centenario_award_state',{},token);
     let st=await vote('mvp',figura,tokenA);
@@ -147,16 +147,18 @@ async function runDatabaseTests(){
     assert.equal(st.voters,1);assert.equal(st.tally.mvp[figura],1);
     st=await vote('pechofrio',pecho,tokenA);
     assert.deepEqual(st.mine,{mvp:figura,pechofrio:pecho},'Missing categories can be voted later');
-    assert.equal(st.voters,1,'The same person counts once');
+    assert.equal(st.voters,1,'The same device counts once');
     await assert.rejects(()=>vote('mvp',pecho,tokenA),/Ya votaste en esta categoría/,'A vote cannot be changed');
     st=await vote('mvp',figura,tokenB);
-    assert.equal(st.tally.mvp[figura],2,'Votes add up per player');assert.deepEqual(st.mine,{mvp:figura},'Each access only sees its own votes');
+    assert.equal(st.tally.mvp[figura],2,'Votes add up per player');assert.deepEqual(st.mine,{mvp:figura},'Each device only sees its own votes');
+    const tokenX=crypto.randomUUID();
+    st=await vote('lujo',figura,tokenX);
+    assert.equal(st.voters,3,'Anyone votes, from any device, without saying who they are');
+    st=await vote('lujo',pecho,tokenRef);assert.equal(st.voters,4,'The referee votes too');
     st=await vote('tecnico',dt,tokenDT);
-    assert.equal(st.tally.tecnico[dt],1,'Coaches vote, and are voted as coach');assert.equal(st.voters,3);
+    assert.equal(st.tally.tecnico[dt],1,'Coaches are voted as coach');assert.equal(st.voters,5);
     await assert.rejects(()=>vote('lujo',dt,tokenB),/ya no está en el plantel/,'A coach is only a candidate for coach');
     await assert.rejects(()=>vote('tecnico',figura,tokenB),/ya no está en el plantel/,'Only coaches are candidates for coach');
-    await assert.rejects(()=>vote('lujo',figura,tokenRef),/Solo votan/,'The referee does not vote');
-    const arbitro=await pid(2,0);assert.ok(arbitro,'The referee has a stable ID');
     st=await vote('arbitro',arbitro,tokenB);
     assert.equal(st.tally.arbitro[arbitro],1,'The referee is voted in "Mejor árbitro"');
     await assert.rejects(()=>vote('arbitro',figura,tokenA),/ya no está en el plantel/,'Only the referee is a candidate for referee');
@@ -164,20 +166,13 @@ async function runDatabaseTests(){
     await assert.rejects(()=>vote('roja',arbitro,tokenA),/ya no está en el plantel/,'The referee is only a candidate for referee');
     await assert.rejects(()=>vote('tecnico',arbitro,tokenA),/ya no está en el plantel/);
     st=await vote('roja',pecho,tokenA);assert.equal(st.tally.roja[pecho],1,'Players are voted in "Mejor roja"');
-    await assert.rejects(()=>vote('lujo',figura,crypto.randomUUID()),/Solo votan/,'Someone outside the squad does not vote');
+    st=await vote('alcoholico',figura,tokenA);assert.equal(st.tally.alcoholico[figura],1,'"Jugador alcohólico" is a category');
     await assert.rejects(()=>vote('lujo',figura,''),/Acceso inválido/);
     await assert.rejects(()=>vote('MVP!',figura,tokenB),/Categoría inválida/);
     await assert.rejects(()=>vote('lujo',crypto.randomUUID(),tokenB),/ya no está en el plantel/);
     await assert.rejects(()=>vote('lujo','no-es-un-id',tokenB),/ya no está en el plantel/);
     assert.deepEqual((await stateOf('')).mine,{},'Invalid token reads totals without votes of its own');
-    assert.deepEqual((await stateOf(tokenA)).mine,{mvp:figura,pechofrio:pecho,roja:pecho},'Failed votes change nothing');
-    // "Votaron" cuenta solo a quienes siguen anotados: si el DT deja el equipo, ya no suma.
-    assert.equal((await stateOf('')).voters,3);
-    const dtOwner=(await db.query('select owner from players where team=1 and pos=16')).rows[0].owner;
-    await db.query("update players set owner='fuera-del-plantel' where owner=$1",[dtOwner]);
-    assert.equal((await stateOf('')).voters,2,'Voters who left the squad are not counted');
-    await db.query("update players set owner=$1 where owner='fuera-del-plantel'",[dtOwner]);
-    assert.equal((await stateOf('')).voters,3);
+    assert.deepEqual((await stateOf(tokenA)).mine,{mvp:figura,pechofrio:pecho,roja:pecho,alcoholico:figura},'Failed votes change nothing');
     await assert.rejects(()=>backend.asOwner(tokenA,d=>d.query('select * from award_votes')),/permission denied/,'Votes are not readable one by one: they stay anonymous');
     await assert.rejects(()=>backend.asOwner(tokenA,d=>d.query("insert into award_votes(owner,category,player_id) values('x','mvp',gen_random_uuid())")),/permission denied/);
     assert.equal(new Date((await stateOf('')).closes_at).toISOString(),'2026-12-07T02:00:00.000Z','Voting closes Sunday 6/12 at 23 hs (Argentina)');
