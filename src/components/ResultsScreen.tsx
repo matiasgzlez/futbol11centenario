@@ -4,7 +4,7 @@ import {
   ALBUM_URL, AWARDS, AWARDS_NAME, KITS, MATCHES, PHOTOS,
   TEAM_NAMES, awardRanking, awardsClosed, candidatesFor, closeLabel, countdownParts, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
 } from "../lib/results";
-import { go, isAdmin, notifyUser, saveVote, useData, useUi } from "../lib/store";
+import { go, isAdmin, saveVote, useData, useUi } from "../lib/store";
 import { AwardsMark } from "./AwardsMark";
 import { FutCard } from "./FutCard";
 import { useDialog } from "./PlayerDialog";
@@ -215,15 +215,17 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
   const [pending, setPending] = useState<string | null>(null), [saving, setSaving] = useState(false);
   const [justVoted, setJustVoted] = useState<string | null>(null), [error, setError] = useState("");
   const [locked, setLocked] = useState(false); // aviso para quien no está anotado en un equipo
+  // Sello "Voto enviado" después de confirmar; `all` cuando ya no queda ninguna categoría.
+  const [sent, setSent] = useState<{ name: string; title: string; all: boolean } | null>(null);
   const timer = useRef(0), swipe = useRef<{ x: number; y: number } | null>(null), body = useRef<HTMLDivElement>(null);
   const i = Math.min(Math.max(index ?? 0, 0), AWARDS.length - 1), a: Award = AWARDS[i];
   const mine = data.awards.mine;
   const goTo = useCallback((n: number) => {
-    clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false);
+    clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false); setSent(null);
     setIndex((n + AWARDS.length) % AWARDS.length);
   }, [setIndex]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => { if (index === null) { clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false); } }, [index]);
+  useEffect(() => { if (index === null) { clearTimeout(timer.current); setPending(null); setJustVoted(null); setError(""); setLocked(false); setSent(null); } }, [index]);
   useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [i]);
   // La carta elegida siempre a la vista: la barra de confirmar puede taparla.
   useEffect(() => {
@@ -256,13 +258,11 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
     setSaving(true); setError("");
     try {
       await saveVote(a.id, chosen.id);
-      navigator.vibrate?.(15);
-      setJustVoted(chosen.key); setPending(null);
+      navigator.vibrate?.([15, 60, 25]);
       const next = nextMissing(i, { ...mine, [a.id]: chosen.id });
-      timer.current = window.setTimeout(() => {
-        if (next >= 0) { goTo(next); return; }
-        setIndex(null); notifyUser("¡Votaste todas las categorías! Gracias.");
-      }, 900);
+      setJustVoted(chosen.key); setPending(null); setSent({ name: chosen.n, title: a.title, all: next < 0 });
+      // Después del sello pasa sola a la que falta; si votó todas, el sello queda hasta que toque "Listo".
+      if (next >= 0) timer.current = window.setTimeout(() => goTo(next), 1500);
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   };
   // Deslizar a los costados también cambia de categoría (la grilla se desplaza en vertical).
@@ -272,7 +272,7 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (Math.abs(dx) > 70 && Math.abs(dy) < 45) goTo(dx < 0 ? i + 1 : i - 1);
   };
-  const hint = voted ? <>Tu voto: <b>{voted.n}</b> · no se puede cambiar</>
+  const hint = voted ? <>✓ Voto enviado: <b>{voted.n}</b></>
     : closed ? "La votación cerró"
     : !member ? "Solo votan los jugadores anotados en un equipo"
     : a.pool === "coaches" ? "Tocá un DT para votarlo" : a.pool === "referee" ? "Tocá al árbitro para votarlo" : "Tocá una carta para votar";
@@ -317,6 +317,15 @@ function VoteStage({ index, setIndex, canVote, closed, member, pools }: {
         </div>; }) : <p className="vs-empty">{a.pool === "referee" ? "Todavía no está anotado el árbitro." : `Todavía no hay ${who} anotados.`}</p>}
         {error && <p className="vs-error" role="alert">{error}</p>}
       </div>
+      {sent && <div className={`vs-sent${sent.all ? " all" : ""}`} id="vote-sent" role="status">
+        <span className="vs-sent-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" /></svg></span>
+        <b>{sent.all ? "Votación completa" : "Voto enviado"}</b>
+        <span className="vs-sent-who">{sent.name}<small>{sent.title}</small></span>
+        {sent.all ? <>
+          <p>Votaste las {AWARDS.length} categorías. ¡Gracias! Los ganadores se conocen el {closeLabel(data.awards.closesAt)}.</p>
+          <button type="button" className="aw-btn" id="vote-done" onClick={close}>Listo<span aria-hidden="true">›</span></button>
+        </> : <p>Pasando a la que te falta…</p>}
+      </div>}
       {locked && !canVote && !closed ? <div className="vs-confirm locked" id="vote-locked" role="alert">
         <span className="vs-cq"><small>No podés votar</small><b>No te anotaste desde este dispositivo</b><em>o no estás registrado en ningún equipo.</em></span>
         <button type="button" className="vs-cancel" aria-label="Cerrar aviso" onClick={() => setLocked(false)}>✕</button>

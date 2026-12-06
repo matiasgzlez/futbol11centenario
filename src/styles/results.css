@@ -303,6 +303,21 @@ dialog.vote-stage::backdrop{background:#000}
 .vs-cq b{font:800 21px/1.05 var(--aw);text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vs-cq em{font:400 11px/1.25 var(--aw);font-style:normal;color:rgba(255,255,255,.6)}
 .vs-cancel{display:grid;place-items:center;width:48px;height:48px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6);color:#fff;font-size:15px}
+/* Sello de "Voto enviado": tapa la pantalla un momento y pasa sola a la que falta */
+dialog.vote-stage{position:fixed}
+.vs-sent{position:absolute;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;
+  background:radial-gradient(60% 45% at 50% 45%,rgba(198,242,78,.2),transparent 70%),rgba(5,16,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:vsFade .25s var(--ease)}
+.vs-sent-check{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 10px rgba(198,242,78,.16),0 0 60px rgba(198,242,78,.5);animation:vsStamp .5s var(--spring)}
+.vs-sent-check svg{width:52px;height:52px;fill:none;stroke:var(--aw-ink);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:vsTick .35s .2s var(--ease) forwards}
+.vs-sent>b{margin-top:6px;font:800 clamp(26px,7vw,40px)/1 var(--aw);letter-spacing:.14em;margin-right:-.14em;text-transform:uppercase;animation:vsRise .4s .1s var(--ease) both}
+.vs-sent-who{display:grid;gap:4px;font:italic 900 clamp(30px,9vw,52px)/.95 var(--display);text-transform:uppercase;color:var(--accent);animation:vsRise .4s .18s var(--ease) both}
+.vs-sent-who small{font:600 11px/1.2 var(--aw);font-style:normal;letter-spacing:.24em;color:rgba(255,255,255,.7)}
+.vs-sent p{max-width:32ch;font:400 13px/1.45 var(--aw);color:rgba(255,255,255,.7);animation:vsRise .4s .26s var(--ease) both}
+.vs-sent .aw-btn{margin-top:8px;animation:vsRise .4s .32s var(--ease) both}
+@keyframes vsFade{from{opacity:0}to{opacity:1}}
+@keyframes vsStamp{0%{transform:scale(.3) rotate(-20deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes vsTick{to{stroke-dashoffset:0}}
+@keyframes vsRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .vs-confirm.locked{grid-template-columns:minmax(0,1fr) 48px;box-shadow:inset 0 2px 0 #e0a04a,0 -20px 40px rgba(0,0,0,.5)}
 .vs-confirm.locked .vs-cq small{color:#e0a04a}
 .vs-confirm.locked .vs-cq b{font-size:17px;white-space:normal;text-transform:none;letter-spacing:0}

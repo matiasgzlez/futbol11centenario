@@ -294,6 +294,7 @@ async function main(){
     assert.ok(await m.locator('[data-vote-player="Esteban"]').evaluate(e=>e.classList.contains('pending')),'The chosen card is highlighted');
     assert.ok(await m.locator('[data-vote-player="Facu"]').evaluate(e=>e.classList.contains('dim')),'The rest fade back');
     await m.locator('#vote-confirm').click();
+    await m.locator('#vote-sent').waitFor();assert.match(await m.locator('#vote-sent').textContent(),/Voto enviado.*Esteban/i,'The vote is confirmed on screen');
     await m.waitForFunction(()=>document.querySelector('#vote-title')?.textContent==='Goleador',null,{timeout:5000});
     const esteban=(await backend.db.query("select player_id from players where name='Esteban'")).rows[0].player_id;
     const votes=(await backend.db.query('select category,player_id from award_votes')).rows;
