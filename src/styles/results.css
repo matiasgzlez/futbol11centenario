@@ -199,7 +199,23 @@
 .at-media{position:relative;display:grid;place-items:center;aspect-ratio:1/1;overflow:hidden;
   background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 16px,transparent 16px 32px),linear-gradient(180deg,#165540,#0c2f24)}
 .at-card{width:54%;margin-top:8%;transition:transform .3s var(--ease)}
-.award-tile:hover .at-card{transform:translateY(-3px) rotate(-1.5deg)}
+.award-tile:hover .at-cards.n1 .at-card{transform:translateY(-3px) rotate(-1.5deg)}
+/* Empate: hasta 3 cartas en abanico, la del medio adelante */
+.at-cards{display:flex;justify-content:center;align-items:flex-end;width:100%;margin-top:8%}
+.at-cards .at-card{margin-top:0;flex:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.at-cards.n2 .at-card{width:44%}
+.at-cards.n2 .at-card+.at-card{margin-left:-12%}
+.at-cards.n2 .at-card:first-child{transform:rotate(-7deg) translateY(4%)}
+.at-cards.n2 .at-card:last-child{transform:rotate(7deg) translateY(4%)}
+.at-cards.n3 .at-card{width:38%}
+.at-cards.n3 .at-card+.at-card{margin-left:-17%}
+.at-cards.n3 .at-card:nth-child(1){transform:rotate(-11deg) translateY(9%)}
+.at-cards.n3 .at-card:nth-child(2){position:relative;z-index:1}
+.at-cards.n3 .at-card:nth-child(3){transform:rotate(11deg) translateY(9%)}
+.award-tile:hover .at-cards.n2 .at-card:first-child{transform:rotate(-9deg) translate(-3%,2%)}
+.award-tile:hover .at-cards.n2 .at-card:last-child{transform:rotate(9deg) translate(3%,2%)}
+.award-tile:hover .at-cards.n3 .at-card:nth-child(1){transform:rotate(-13deg) translate(-4%,7%)}
+.award-tile:hover .at-cards.n3 .at-card:nth-child(3){transform:rotate(13deg) translate(4%,7%)}
 .at-num{position:absolute;top:9px;left:10px;font:300 12px/1 var(--aw);letter-spacing:.2em;color:rgba(255,255,255,.75)}
 .at-tag{position:absolute;top:0;right:0;padding:6px 8px;background:var(--accent);color:var(--aw-ink);font:600 10.5px/1 var(--aw);letter-spacing:.04em}
 .at-mine{position:absolute;left:0;bottom:0;padding:6px 8px;background:var(--hud-2);color:#04211b;font:700 10px/1 var(--aw);letter-spacing:.16em;text-transform:uppercase}
@@ -209,11 +225,16 @@
 .at-title{font:600 11px/1.3 var(--aw);letter-spacing:.16em;text-transform:uppercase;min-height:2.6em;display:grid;place-items:center;text-wrap:balance}
 .at-who{font:400 12px/1.2 var(--aw);color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .at-who b{font-weight:700;color:#fff}
+/* Empate: "Van parejos" y abajo los nombres de los que van primeros (hasta dos renglones) */
+.at-who.tie{display:grid;gap:4px;white-space:normal}
+.at-who.tie b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;text-wrap:balance}
 .award-tile.voted .at-band{background:#165c49}
 @media (min-width:701px){
   .award-tiles{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
   .at-media{aspect-ratio:4/3.4}
   .at-card{width:44%}
+  .at-cards.n2 .at-card{width:36%}
+  .at-cards.n3 .at-card{width:31%}
   .at-title{font-size:12px}
 }
 
@@ -262,7 +283,7 @@ dialog.vote-stage::backdrop{background:#000}
 .vs-title{font:300 clamp(22px,6.6vw,40px)/1.45 var(--aw);letter-spacing:.42em;margin-right:-.42em;text-transform:uppercase;max-width:15em;text-wrap:balance}
 .vs-ref{font:400 12.5px/1.45 var(--aw);color:rgba(255,255,255,.7);max-width:36ch}
 .vs-status{display:grid;justify-items:center;gap:6px;padding:4px 0 14px;text-align:center}
-.vs-leader{font:400 12px/1.3 var(--aw);color:rgba(255,255,255,.75)}
+.vs-leader{font:400 12px/1.3 var(--aw);color:rgba(255,255,255,.75);text-wrap:balance}
 .vs-leader b{font-weight:700;color:var(--accent)}
 .vs-mine{font:600 10.5px/1.3 var(--aw);letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.55)}
 .vs-mine.on{color:var(--accent)}
@@ -291,6 +312,9 @@ dialog.vote-stage::backdrop{background:#000}
 @keyframes vsPick{0%{transform:scale(1)}55%{transform:translateY(-7px) scale(1.13)}100%{transform:translateY(-4px) scale(1.07)}}
 .vs-card.flash{animation:vsPop .7s var(--spring)}
 @keyframes vsPop{0%{transform:scale(1)}35%{transform:scale(1.1)}100%{transform:scale(1)}}
+/* Los que van primeros: franja dorada con "1°" (si van parejos, todos) */
+.vs-card.lead:not(.sel):not(.pending) .vs-band{background:linear-gradient(160deg,var(--gold),var(--gold-2));color:#2a1d00;font-weight:700}
+.vs-lead{margin-right:5px;font:800 11px/1 var(--aw)}
 .vs-votes{position:absolute;top:0;right:0;z-index:4;padding:5px 6px;background:var(--accent);color:var(--aw-ink);font:600 10px/1 var(--aw)}
 .vs-none,.vs-empty{grid-column:1/-1;padding:16px;text-align:center;color:rgba(255,255,255,.6);font:400 13px/1.3 var(--aw)}
 .vs-error{margin:12px 0 0;padding:10px 12px;background:rgba(255,107,107,.14);color:#ffb4b4;font:500 13px/1.35 var(--aw);text-align:center}

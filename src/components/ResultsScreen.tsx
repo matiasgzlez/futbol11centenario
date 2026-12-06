@@ -29,6 +29,12 @@ function useNow(active: boolean) {
 }
 
 const votesLabel = (n: number) => `${n} ${n === 1 ? "voto" : "votos"}`;
+/** "Facu", "Facu y Gonza", "Facu, Gonza y Nico" o "Facu, Gonza, Nico y 2 más". */
+const namesList = (names: string[], max = 3) => {
+  const shown = names.slice(0, max), rest = names.length - shown.length;
+  if (rest > 0) return `${shown.join(", ")} y ${rest} más`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} y ${shown[shown.length - 1]}` : shown[0] ?? "";
+};
 
 /** Resultados: el marcador final, los Centenario Awards, las fotos de Sando y quién la vio en el Prode. */
 export function ResultsScreen() {
@@ -189,20 +195,24 @@ function AwardTile({ k, cands, closed, canVote, onOpen }: { k: number; cands: Li
   const data = useData();
   const a = AWARDS[k];
   const rank = awardRanking(data.awards, a.id, cands), top = rank[0];
-  const tied = top ? rank.filter(r => r.votes === top.votes).length : 0;
+  // Si van parejos, se ven hasta 3 cartas de los que van primeros y abajo, quiénes son.
+  const leaders = top ? rank.filter(r => r.votes === top.votes) : [], tied = leaders.length;
+  const names = namesList(leaders.map(r => r.p.n));
   const mine = cands.find(p => p.id === data.awards.mine[a.id]);
   const lead = closed ? (tied > 1 ? "Empate" : "Ganador") : tied > 1 ? "Van parejos" : "Va primero";
-  return <button type="button" className={`award-tile${mine ? " voted" : ""}${top ? "" : " empty"}`} data-award={a.id} onClick={onOpen}
-    aria-label={`${a.title}. ${top ? `${lead}: ${top.p.n}${tied > 1 ? ` y ${tied - 1} más` : ""}, ${votesLabel(top.votes)}` : "Sin votos todavía"}.${mine ? ` Tu voto: ${mine.n}.` : canVote ? " Votar." : ""}`}>
+  return <button type="button" className={`award-tile${mine ? " voted" : ""}${top ? "" : " empty"}${tied > 1 ? " tied" : ""}`} data-award={a.id} onClick={onOpen}
+    aria-label={`${a.title}. ${top ? `${lead}: ${names}, ${votesLabel(top.votes)}${tied > 1 ? " cada uno" : ""}` : "Sin votos todavía"}.${mine ? ` Tu voto: ${mine.n}.` : canVote ? " Votar." : ""}`}>
     <span className="at-media">
       <span className="at-num">{String(k + 1).padStart(2, "0")}</span>
       {top && <span className="at-tag">{votesLabel(top.votes)}</span>}
-      {top ? <span className="at-card"><FutCard t={top.p.t} i={top.p.pos} compact /></span> : <AwardsMark className="at-ghost" />}
+      {top ? <span className={`at-cards n${Math.min(tied, 3)}`}>
+        {leaders.slice(0, 3).map(r => <span key={r.p.key} className="at-card"><FutCard t={r.p.t} i={r.p.pos} compact /></span>)}
+      </span> : <AwardsMark className="at-ghost" />}
       {mine ? <span className="at-mine">✓ Votaste</span> : canVote ? <span className="at-mine go">Votar</span> : null}
     </span>
     <span className="at-band">
       <span className="at-title">{a.title}</span>
-      <span className="at-who">{top ? <>{lead} · <b>{top.p.n}{tied > 1 ? ` +${tied - 1}` : ""}</b></> : "Todavía sin votos"}</span>
+      <span className={`at-who${tied > 1 ? " tie" : ""}`}>{!top ? "Todavía sin votos" : tied > 1 ? <>{lead}<b>{names}</b></> : <>{lead} · <b>{top.p.n}</b></>}</span>
     </span>
   </button>;
 }
@@ -294,7 +304,7 @@ function VoteStage({ index, setIndex, canVote, closed, pools }: {
           <p className="vs-ref">{a.ref}</p>
         </header>
         <div className="vs-status">
-          {top && <p className="vs-leader" id="vote-leader">{closed ? (tied > 1 ? "Empate" : "Ganador") : tied > 1 ? "Van parejos" : "Va primero"} · <b>{top.p.n}{tied > 1 ? ` y ${tied - 1} más` : ""}</b> · {votesLabel(top.votes)}</p>}
+          {top && <p className="vs-leader" id="vote-leader">{closed ? (tied > 1 ? "Empate" : "Ganador") : tied > 1 ? "Van parejos" : "Va primero"} · <b>{namesList(rank.filter(r => r.votes === top.votes).map(r => r.p.n), Infinity)}</b> · {votesLabel(top.votes)}{tied > 1 ? " cada uno" : ""}</p>}
           <p className={`vs-mine${voted ? " on" : ""}`} aria-live="polite">{hint}</p>
         </div>
         {cands.length ? groups.map(t => { const list = cands.filter(p => p.t === t); return <div key={t} className={`vs-team k${t}`}>
@@ -302,13 +312,14 @@ function VoteStage({ index, setIndex, canVote, closed, pools }: {
           <div className={`vs-grid${a.pool ? " coaches" : ""}`}>
             {list.map(p => {
               const isMine = !!votedId && votedId === p.id, isPending = pending === p.key, n = p.id ? tally[p.id] || 0 : 0;
+              const isLeader = !!top && n === top.votes; // los que van primeros (todos, si van parejos)
               return <button key={p.key} type="button" data-vote-player={p.n}
-                className={`vs-card${isMine ? " sel" : ""}${isPending ? " pending" : ""}${justVoted === p.key ? " flash" : ""}${(votedId && !isMine) || (pending && !isPending) ? " dim" : ""}`}
+                className={`vs-card${isLeader ? " lead" : ""}${isMine ? " sel" : ""}${isPending ? " pending" : ""}${justVoted === p.key ? " flash" : ""}${(votedId && !isMine) || (pending && !isPending) ? " dim" : ""}`}
                 aria-pressed={isMine || isPending} disabled={!selectable || !p.id || saving}
-                aria-label={`${p.n}${isMine ? ", tu voto" : isPending ? ", elegido" : ""}${showCounts ? `, ${votesLabel(n)}` : ""}`}
+                aria-label={`${p.n}${isMine ? ", tu voto" : isPending ? ", elegido" : ""}${isLeader ? closed ? ", ganador" : ", va primero" : ""}${showCounts ? `, ${votesLabel(n)}` : ""}`}
                 onClick={() => { setError(""); setPending(isPending ? null : p.key); }}>
                 <span className="vs-fut"><FutCard t={p.t} i={p.pos} compact /></span>
-                <span className="vs-band">{isMine ? "Tu voto" : isPending ? "Elegido" : p.n}</span>
+                <span className="vs-band">{isMine ? "Tu voto" : isPending ? "Elegido" : <>{isLeader && <b className="vs-lead" aria-hidden="true">1°</b>}{p.n}</>}</span>
                 {showCounts && n > 0 && <span className="vs-votes" aria-hidden="true">{votesLabel(n)}</span>}
               </button>;
             })}

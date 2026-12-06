@@ -143,7 +143,8 @@ async function main(){
     assert.equal(rpcRequests.length,calls);backend.failStorage=false;
     await page.locator('#save').click();await waitSaved(page);await refresh(other);
     await toSquad(other);assert.equal(await other.locator('#pitch [data-slot="0_9"] .fut-name').textContent(),'Ivo');
-    assert.ok((await other.locator('#pitch [data-slot="0_9"] .fut-photo').evaluate(e=>getComputedStyle(e).backgroundImage)).includes('/fotos/'),'Uploaded photo visible in another browser');
+    // La carta pone la foto apenas carga: se espera un poco en vez de leerla una sola vez.
+    assert.ok(await other.waitForFunction(()=>getComputedStyle(document.querySelector('#pitch [data-slot="0_9"] .fut-photo')).backgroundImage.includes('/fotos/'),null,{timeout:5000}).then(()=>true,()=>false),'Uploaded photo visible in another browser');
     await page.reload();await page.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Al día');
     await openPlayer(page,0,9);await page.locator('#inp').fill("Ivo D'Angelo");await page.locator('#save').click();await waitSaved(page);
     // Apuestas: arrancar, elegir ganador, premios tocando cartas (hasta 3) y fichas.
@@ -321,6 +322,16 @@ async function main(){
     assert.equal(await o.locator('#turnout').textContent(),'Ya votaron 2 personas','Every device that voted counts');
     await o.locator('[data-award="lujo"]').click();
     assert.equal(await o.locator('[data-vote-player]:not([disabled])').count(),0,'One vote per category per device');
+    await o.locator('#vote-close').click();
+    // Empate: la vista previa muestra las cartas de los que van primeros y abajo, quiénes son; adentro, todos.
+    await o.locator('[data-award="mvp"]').click();await o.locator('[data-vote-player="Facu"]').click();await o.locator('#vote-confirm').click();
+    await o.locator('#vote-sent').waitFor();await o.locator('#vote-close').click();
+    assert.equal(await o.locator('[data-award="mvp"] .at-card').count(),2,'A tie shows the cards of the leaders');
+    assert.match(await o.locator('[data-award="mvp"] .at-who').textContent(),/^Van parejos(Esteban y Facu|Facu y Esteban)$/,'And says who they are');
+    await o.locator('[data-award="mvp"]').click();
+    assert.match(await o.locator('#vote-leader').textContent(),/^Van parejos · (Esteban y Facu|Facu y Esteban) · 1 voto cada uno$/);
+    assert.equal(await o.locator('.vs-card.lead').count(),2,'Inside, every leader is marked');
+    await checkWidth(o);
     await o.locator('#vote-close').click();await outsider.context.close();
     // Al cerrar la votación ya no se vota y se ven los ganadores.
     await backend.db.exec("create or replace function public.centenario_awards_cierre() returns timestamptz language sql stable set search_path = '' as $$ select now() - interval '1 minute' $$");
