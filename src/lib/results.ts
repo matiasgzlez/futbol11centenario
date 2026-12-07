@@ -111,6 +111,22 @@ export function awardWinners(awards: Awards, pools: Pools) {
   });
 }
 
+/** Jugador más condecorado: el que gana (o va ganando) más categorías. Cuentan solo las de jugadores
+ *  (no "Mejor técnico" ni "Mejor árbitro"); un empate en una categoría cuenta para cada uno. */
+export function mostDecorated(winners: { award: Award; winners: ListedPlayer[] }[]) {
+  const byKey = new Map<string, { p: ListedPlayer; awards: Award[] }>();
+  for (const w of winners) {
+    if (w.award.pool) continue;
+    for (const p of w.winners) {
+      const e = byKey.get(p.key) ?? { p, awards: [] };
+      e.awards.push(w.award); byKey.set(p.key, e);
+    }
+  }
+  const all = [...byKey.values()].sort((a, b) => b.awards.length - a.awards.length || a.p.n.localeCompare(b.p.n));
+  const count = all[0]?.awards.length ?? 0;
+  return { count, leaders: all.filter(e => e.awards.length === count) };
+}
+
 /** "domingo 6/12 a las 23 hs": la hora de cierre, en hora de Argentina. */
 export function closeLabel(ms: number) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" })

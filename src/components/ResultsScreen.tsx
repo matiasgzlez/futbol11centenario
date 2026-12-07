@@ -1,16 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { allPlayers, teamCoaches, teamReferee, type ListedPlayer } from "../lib/game";
 import {
   ALBUM_URL, AWARDS, AWARDS_NAME, KITS, MATCHES, PHOTOS,
-  TEAM_NAMES, awardRanking, awardsClosed, candidatesFor, closeLabel, countdownParts, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
+  TEAM_NAMES, awardRanking, awardWinners, awardsClosed, candidatesFor, closeLabel, countdownParts, mostDecorated, photoUrl, prodeHits, winnerName, winnerOf, type Award, type Match, type Pools,
 } from "../lib/results";
-import { go, isAdmin, saveVote, useData, useUi } from "../lib/store";
+import { go, saveVote, useData, useUi } from "../lib/store";
 import { AwardsMark } from "./AwardsMark";
 import { FutCard } from "./FutCard";
 import { useDialog } from "./PlayerDialog";
-
-// El video se arma recién cuando un admin lo pide: no pesa en la carga de la página.
-const AwardsVideo = lazy(() => import("./AwardsVideo"));
 
 export function TrophyIcon({ className }: { className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4.5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4.5v1.2A3.3 3.3 0 0 0 7.6 10.5M17 6h2.5v1.2a3.3 3.3 0 0 1-3.1 3.3M12 13.5V17m-3.5 3h7l-.8-3H9.3l-.8 3Z" /></svg>;
@@ -47,17 +44,14 @@ export function ResultsScreen() {
   const canVote = !closed;
   const [stage, setStage] = useState<number | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
-  const [video, setVideo] = useState(false);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const closeViewer = useCallback(() => setViewer(null), []);
-  const closeVideo = useCallback(() => setVideo(false), []);
-  useEffect(() => { if (!active) { setStage(null); setViewer(null); setVideo(false); } }, [active]);
+  useEffect(() => { if (!active) { setStage(null); setViewer(null); } }, [active]);
   const mine = data.awards.mine;
   const voted = AWARDS.filter(a => mine[a.id]).length, missing = AWARDS.length - voted;
   const firstMissing = AWARDS.findIndex(a => !mine[a.id]);
   const filtering = onlyMissing && canVote && missing > 0;
   const shown = AWARDS.map((a, k) => ({ a, k })).filter(({ a }) => !filtering || !mine[a.id]);
-  const admin = isAdmin();
   return <section className={`screen results-screen${active ? " active" : ""}`} id="resultados" aria-labelledby="res-title">
     <div className="res-scroll">
       <header className="res-hero">
@@ -100,12 +94,8 @@ export function ResultsScreen() {
 
         <div className="award-tiles">
           {shown.map(({ a, k }) => <AwardTile key={a.id} k={k} cands={candidatesFor(a, pools)} closed={closed} canVote={canVote} onOpen={() => setStage(k)} />)}
+          {!filtering && <DecoratedTile pools={pools} closed={closed} />}
         </div>
-
-        {admin && <div className="av-admin">
-          <button type="button" className="aw-btn ghost" id="video-open" disabled={!closed} onClick={() => setVideo(true)}>Exportar video de los ganadores<span aria-hidden="true">›</span></button>
-          <small>{closed ? "Solo admins: arma la presentación de los ganadores y la descarga." : "Solo admins. Se habilita cuando cierre la votación."}</small>
-        </div>}
       </section>
 
       <section className="res-sec photos" aria-labelledby="photos-title">
@@ -121,7 +111,6 @@ export function ResultsScreen() {
     </div>
     <VoteStage index={stage} setIndex={setStage} canVote={canVote} closed={closed} pools={pools} />
     <PhotoViewer index={viewer} setIndex={setViewer} onClose={closeViewer} />
-    {video && closed && <Suspense fallback={null}><AwardsVideo onClose={closeVideo} /></Suspense>}
   </section>;
 }
 
@@ -215,6 +204,31 @@ function AwardTile({ k, cands, closed, canVote, onOpen }: { k: number; cands: Li
       <span className={`at-who${tied > 1 ? " tie" : ""}`}>{!top ? "Todavía sin votos" : tied > 1 ? <>{lead}<b>{names}</b></> : <>{lead} · <b>{top.p.n}</b></>}</span>
     </span>
   </button>;
+}
+
+/** Al final de las categorías: el jugador más condecorado, el que gana más categorías. No se vota: sale solo. */
+function DecoratedTile({ pools, closed }: { pools: Pools; closed: boolean }) {
+  const data = useData();
+  const { count, leaders } = mostDecorated(awardWinners(data.awards, pools));
+  const tied = leaders.length, names = namesList(leaders.map(l => l.p.n));
+  const won = `${count} ${count === 1 ? "categoría" : "categorías"}${tied > 1 ? " cada uno" : ""}`;
+  const lead = closed ? (tied > 1 ? "Empate" : "Ganó") : tied > 1 ? "Van parejos" : "Va primero";
+  const awards = tied === 1 ? leaders[0].awards : [];
+  return <article className={`award-decorated${count ? "" : " empty"}`} id="decorated" aria-labelledby="decorated-title">
+    <span className="ad-media">
+      <span className="ad-medal" aria-hidden="true">🏅</span>
+      {count ? <span className={`at-cards n${Math.min(tied, 3)}`}>
+        {leaders.slice(0, 3).map(l => <span key={l.p.key} className="at-card"><FutCard t={l.p.t} i={l.p.pos} compact /></span>)}
+      </span> : <AwardsMark className="at-ghost" />}
+    </span>
+    <span className="ad-copy">
+      <span className="ad-kicker">Premio final</span>
+      <h4 className="ad-title" id="decorated-title">Jugador más condecorado</h4>
+      <span className="ad-who" id="decorated-who">{count ? <>{lead} · <b>{names}</b></> : "Todavía sin votos"}</span>
+      <span className="ad-count">{count ? `${closed ? (tied > 1 ? "Ganaron" : "Ganó") : tied > 1 ? "Van ganando" : "Va ganando"} ${won}` : "Sale solo: el que gane más categorías."}</span>
+      {awards.length > 0 && <span className="ad-list">{awards.map(a => <i key={a.id}>{a.title}</i>)}</span>}
+    </span>
+  </article>;
 }
 
 /**

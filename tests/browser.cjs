@@ -303,6 +303,9 @@ async function main(){
     await m.locator('#vote-close').click();
     assert.equal(await m.locator('[data-award="mvp"] .at-tag').textContent(),'1 voto','The leader shows its votes');
     assert.equal(await m.locator('#turnout').textContent(),'Ya votó 1 persona','Shows how many people voted, with no total');
+    // Al final, el jugador más condecorado: el que gana más categorías (no se vota, sale solo).
+    assert.equal(await m.locator('#decorated-who').textContent(),'Va primero · Esteban','The most decorated player closes the list');
+    assert.equal(await m.locator('#decorated .ad-list').textContent(),'Figura del partido','And which categories they win');
     // "Mejor árbitro": solo se vota al árbitro.
     await m.locator('[data-award="arbitro"]').click();
     assert.deepEqual(await m.locator('[data-vote-player]').evaluateAll(b=>b.map(x=>x.dataset.votePlayer)),['Pablo'],'Only the referee is a candidate');
@@ -332,7 +335,12 @@ async function main(){
     assert.match(await o.locator('#vote-leader').textContent(),/^Van parejos · (Esteban y Facu|Facu y Esteban) · 1 voto cada uno$/);
     assert.equal(await o.locator('.vs-card.lead').count(),2,'Inside, every leader is marked');
     await checkWidth(o);
-    await o.locator('#vote-close').click();await outsider.context.close();
+    await o.locator('#vote-close').click();
+    assert.equal(await o.locator('#decorated-who').textContent(),'Van parejos · Esteban, Facu y Nico','A tie for most decorated lists every leader');
+    assert.equal(await o.locator('#decorated .at-card').count(),3);
+    assert.equal(await o.locator('#decorated .ad-count').textContent(),'Van ganando 1 categoría cada uno');
+    await checkWidth(o);
+    await outsider.context.close();
     // Al cerrar la votación ya no se vota y se ven los ganadores.
     await backend.db.exec("create or replace function public.centenario_awards_cierre() returns timestamptz language sql stable set search_path = '' as $$ select now() - interval '1 minute' $$");
     await refresh(m);

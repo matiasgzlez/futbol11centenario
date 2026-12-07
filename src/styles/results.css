@@ -238,9 +238,6 @@
   .at-title{font-size:12px}
 }
 
-.av-admin{display:grid;justify-items:center;gap:8px;padding-top:18px;border-top:1px solid rgba(255,255,255,.1)}
-.av-admin small{font:400 12px/1.3 var(--aw);color:rgba(255,255,255,.6);text-align:center}
-
 /* Fotos */
 .ph-strip{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:4px 0 10px;scrollbar-width:thin}
 .ph-card{position:relative;flex:none;height:clamp(180px,32svh,300px);aspect-ratio:4/5;border-radius:4px;overflow:hidden;scroll-snap-align:start;background:#111;-webkit-tap-highlight-color:transparent}
@@ -401,3 +398,58 @@ dialog.awards-video{width:min(560px,96vw);max-height:96dvh;padding:16px;gap:12px
 /* "Mejor árbitro": un solo grupo, centrado */
 .vs-team.k2{grid-column:1/-1}
 .vs-team.k2 .vs-grid{grid-template-columns:minmax(0,clamp(120px,36vw,170px));justify-content:center}
+
+/* ---------- Jugador más condecorado: al final de las categorías, a lo ancho ---------- */
+.award-decorated{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);min-width:0;overflow:hidden;
+  background:linear-gradient(135deg,#2a2208,#0c2f24 62%);box-shadow:inset 0 0 0 1.5px rgba(217,173,84,.75)}
+.ad-media{position:relative;display:grid;place-items:center;min-height:190px;overflow:hidden;
+  background:radial-gradient(circle at 50% 70%,rgba(248,231,168,.38),transparent 62%),linear-gradient(180deg,#3b2e0c,#14281c)}
+.ad-media .at-cards{margin-top:14%}
+.ad-media .at-cards.n1 .at-card{width:62%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+.ad-medal{position:absolute;top:8px;left:10px;font-size:22px;line-height:1}
+.ad-copy{display:flex;flex-direction:column;justify-content:center;gap:7px;min-width:0;padding:16px 14px;text-align:left}
+.ad-kicker{font:600 10px/1 var(--aw);letter-spacing:.3em;text-transform:uppercase;color:#d9ad54}
+.ad-title{font:800 19px/1.08 var(--aw);letter-spacing:.04em;text-transform:uppercase;color:#f8e7a8;text-wrap:balance}
+.ad-who{font:400 13px/1.3 var(--aw);color:rgba(255,255,255,.75)}
+.ad-who b{font-weight:700;color:#fff}
+.ad-count{font:600 11px/1.2 var(--aw);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.ad-list{display:flex;flex-wrap:wrap;gap:5px}
+.ad-list i{padding:4px 7px;font:600 10px/1 var(--aw);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#f8e7a8;box-shadow:inset 0 0 0 1px rgba(217,173,84,.55)}
+.award-decorated.empty .ad-media{min-height:140px}
+@media (min-width:701px){
+  .award-decorated{grid-template-columns:minmax(0,320px) minmax(0,1fr)}
+  .ad-media{min-height:240px}
+  .ad-media .at-cards.n1 .at-card{width:46%}
+  .ad-copy{padding:22px 26px;gap:9px}
+  .ad-title{font-size:26px}
+}
+
+/* Clips de cada categoría y música del video */
+dialog.awards-video{overflow-y:auto}
+.avd-media{border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
+.avd-media summary{display:flex;justify-content:space-between;gap:10px;padding:6px 2px;cursor:pointer;font:600 12px/1.2 var(--aw);letter-spacing:.2em;text-transform:uppercase}
+.avd-media summary span{letter-spacing:.06em;color:var(--accent);white-space:nowrap}
+.avd-help{margin:8px 0;font:400 12px/1.45 var(--aw);color:rgba(255,255,255,.7)}
+.avd-help b{color:#fff}
+.avd-help.ok{color:var(--accent)}
+.avd-many{position:relative;width:100%;height:44px;font-size:11px;margin-top:4px;cursor:pointer}
+.avd-many input,.avd-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.avd-clips{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.avd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 10px;background:rgba(255,255,255,.05)}
+.avd-row.on{background:rgba(198,242,78,.1);box-shadow:inset 2px 0 0 var(--accent)}
+.avd-music{margin:8px 0;background:rgba(217,173,84,.12)}
+.avd-cat{display:grid;gap:3px;min-width:0}
+.avd-cat b{font:600 12.5px/1.25 var(--aw)}
+.avd-cat b i{font-style:normal;font-weight:300;margin-right:7px;color:rgba(255,255,255,.55)}
+.avd-cat small{font:400 11px/1.35 var(--aw);color:rgba(255,255,255,.6)}
+.avd-cat a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.avd-ctrl{display:flex;align-items:center;gap:6px;min-width:0}
+.avd-pick{position:relative;max-width:150px;padding:8px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 11px/1 var(--aw);background:#fff;color:var(--aw-ink);cursor:pointer}
+.avd-row.on .avd-pick{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);font-weight:500}
+.avd-from{display:flex;align-items:center;gap:4px;font:400 11px/1 var(--aw);color:rgba(255,255,255,.65)}
+dialog.awards-video .avd-from input{width:60px;height:30px;min-height:0;padding:0 4px;border-radius:0;font:600 16px/1 var(--aw);text-align:center;color:#fff;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25)}
+.avd-x{width:28px;height:28px;font-size:13px;color:rgba(255,255,255,.7)}
+@media (max-width:420px){
+  .avd-row{grid-template-columns:1fr}
+  .avd-pick{max-width:none;flex:1}
+}
